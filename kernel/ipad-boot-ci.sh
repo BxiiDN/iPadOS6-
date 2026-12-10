@@ -18,6 +18,16 @@ KEEP_SET=1 bash "$REPO/kernel/ipad-image-ci.sh" "$SRC" "$OUT/image" "$W" || exit
 SET=$W/set
 
 echo "== xnuhost (aarch64-linux)"
+# xnuhost's build script checks its task stub with the NDK's llvm-readelf, llvm-nm and llvm-objcopy, by the NDK's
+# x86-64 path: on this arm64 runner the system's LLVM tools stand in at that path.
+if [ -z "${NDK:-}" ]; then
+  command -v llvm-readelf >/dev/null || sudo apt-get install -y -qq llvm >/dev/null
+  NDK=$W/ndk-tools; mkdir -p "$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin"
+  for t in llvm-readelf llvm-nm llvm-objcopy llvm-strip; do
+    ln -sf "$(command -v $t || ls /usr/bin/$t-* | sort -V | tail -1)" "$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/$t"
+  done
+  export NDK
+fi
 (cd "$SRC/runtime" && cargo build --release -p xnuhost --bin xnuhost) || exit 1
 X=$SRC/runtime/target/release/xnuhost
 "$X" --selftest 2>&1 | tail -5 | tee "$OUT/selftest.txt"
