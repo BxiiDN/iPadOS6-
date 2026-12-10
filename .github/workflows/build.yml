@@ -54,6 +54,7 @@ jobs:
           workspaces: |
             ext/OneiOS/runtime -> target
             ext/OneiOS/runtime/xnuhost/testkernel -> target
+            ext/OneiOS/tools/oneios-tool -> target
 
       - name: Build the engine
         run: bash engine/build.sh ext/OneiOS out/engine
@@ -159,7 +160,7 @@ jobs:
       - name: Check the APK carries the engine
         run: |
           APK=app/build/outputs/apk/release/app-release.apk
-          unzip -l "$APK" | grep -E 'lib/arm64-v8a/lib(xnuhost|gpuctl|ipados6native)\.so|assets/engine/'
+          unzip -l "$APK" | grep -E 'lib/arm64-v8a/lib(xnuhost|gpuctl|oneiostool|ipados6native)\.so|assets/engine/'
           unzip -l "$APK" | grep -q 'lib/arm64-v8a/libxnuhost.so'
           "$(ls -d "$ANDROID_HOME"/build-tools/* | tail -1)/apksigner" verify --print-certs "$APK" | head -3 || true
 

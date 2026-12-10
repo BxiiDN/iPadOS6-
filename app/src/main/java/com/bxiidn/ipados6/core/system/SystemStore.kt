@@ -22,14 +22,19 @@ data class InstalledMember(
     val crcOk: Boolean,
     /** "match", "mismatch", "aea" (encrypted: Apple's digest is of the decrypted image) or "none". */
     val digest: String,
+    /** For an AEA image: the decrypted file, relative to the system folder, once oneios-tool made it. */
+    val plainFile: String? = null,
 ) {
-    val encrypted: Boolean get() = path.endsWith(".aea")
+    val isAea: Boolean get() = path.endsWith(".aea")
+    /** Still encrypted: an AEA image without its decrypted file. */
+    val encrypted: Boolean get() = isAea && plainFile == null
     fun toJson(): JSONObject = JSONObject().put("role", role).put("path", path).put("file", file).put("bytes", bytes)
-        .put("crcOk", crcOk).put("digest", digest)
+        .put("crcOk", crcOk).put("digest", digest).put("plainFile", plainFile)
     companion object {
         fun fromJson(o: JSONObject) = InstalledMember(
             o.getString("role"), o.getString("path"), o.getString("file"), o.getLong("bytes"),
             o.getBoolean("crcOk"), o.optString("digest", "none"),
+            if (o.isNull("plainFile")) null else o.optString("plainFile").takeIf { it.isNotEmpty() },
         )
     }
 }

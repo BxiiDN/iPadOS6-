@@ -89,6 +89,8 @@ class Engine(private val context: Context, private val crashes: CrashStore) {
     private val libDir = File(context.applicationInfo.nativeLibraryDir)
     val xnuhost = File(libDir, "libxnuhost.so")
     val gpuctl = File(libDir, "libgpuctl.so")
+    /** OneiOS's oneios-tool for Android: AEA decryption, and later the image set and the prelink, on the tablet. */
+    val oneiosTool = File(libDir, "liboneiostool.so")
     private val work = File(context.filesDir, "engine").apply { mkdirs() }
     private val logs = File(work, "logs").apply { mkdirs() }
     private val resultsFile = File(work, "results.json")
@@ -174,6 +176,25 @@ class Engine(private val context: Context, private val crashes: CrashStore) {
             code == 0 && last.trim() == "ok" -> Status.VERIFIED to "gpuctl: ok (perintah GPU dijalankan Adreno, fence selesai)"
             code == 0 -> Status.PARTIAL to last
             else -> Status.FAILED to (lines.lastOrNull { it.contains("FAIL") } ?: last.ifEmpty { describeExit(code) })
+        }
+    }
+
+    /**
+     * Decrypts one AEA image of an installed IPSW with oneios-tool. The archive key comes from Apple's key service, the
+     * address the archive itself names (com.apple.wkms.fcs-key-url), as Apple's own tools get it; it is kept only in
+     * [keyCache]. Resumable: an interrupted run goes on from OUT.part.
+     */
+    suspend fun aeaDecrypt(input: File, output: File, keyCache: File, sha256: String? = null): EngineRun {
+        keyCache.mkdirs()
+        val args = buildList {
+            addAll(listOf("image", "aea-decrypt", "--key-cache", keyCache.absolutePath, "--resume", "-j", "4"))
+            if (sha256 != null) addAll(listOf("--sha256", sha256))
+            add(input.absolutePath)
+            add(output.absolutePath)
+        }
+        return run("aea", oneiosTool, args, 0) { lines, code ->
+            if (code == 0 && output.isFile) Status.VERIFIED to "${output.name}: didekripsi (${output.length() / 1_048_576} MiB)"
+            else Status.FAILED to (lines.lastOrNull { it.isNotBlank() } ?: describeExit(code))
         }
     }
 

@@ -27,4 +27,8 @@ code=$?
 starts=$(grep -c 'TESTKERNEL: restart' "$W/restart.log")
 echo "exit $code, starts $starts"
 [ "$code" = 3 ] && [ "$starts" = 9 ] || { echo "FAIL: restart loop"; fail=1; }
+echo "== oneios-tool (Android build) runs on arm64"
+OT=$E/jniLibs/arm64-v8a/liboneiostool.so
+chmod +x "$OT"
+"$OT" image aea-decrypt --help > "$W/ot.log" 2>&1 && grep -q "aea-decrypt" "$W/ot.log" && echo "oneios-tool: ok" || { cat "$W/ot.log"; echo "FAIL: oneios-tool"; fail=1; }
 exit $fail

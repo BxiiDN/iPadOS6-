@@ -20,6 +20,13 @@ echo "engine: xnuhost and gpuctl (static, aarch64-linux-android)"
    -p xnuhost --bin xnuhost --bin gpuctl --config "$STATIC")
 BIN=$R/target/static/aarch64-linux-android/release
 
+echo "engine: oneios-tool for Android (AEA decryption, image set, prelink on the tablet)"
+(cd "$SRC/tools/oneios-tool" && \
+  CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$R/ndk-cc" \
+  CC_aarch64_linux_android="$TOOLS/aarch64-linux-android30-clang" AR_aarch64_linux_android="$TOOLS/llvm-ar" \
+  CARGO_TARGET_DIR=target/android cargo build --release --locked --target aarch64-linux-android --config "$STATIC")
+OTBIN=$SRC/tools/oneios-tool/target/android/aarch64-linux-android/release/oneios-tool
+
 echo "engine: test kernel image"
 sh "$R/xnuhost/testkernel/build.sh" "$OUT/work/testkernel.elf"
 mkdir -p "$OUT/assets/engine/testimage"
@@ -30,6 +37,7 @@ LIB=$OUT/jniLibs/arm64-v8a
 mkdir -p "$LIB"
 "$TOOLS/llvm-strip" -o "$LIB/libxnuhost.so" "$BIN/xnuhost"
 "$TOOLS/llvm-strip" -o "$LIB/libgpuctl.so" "$BIN/gpuctl"
+"$TOOLS/llvm-strip" -o "$LIB/liboneiostool.so" "$OTBIN"
 # Keep unstripped copies for the arm64 runner's check (symbols in its backtraces).
 mkdir -p "$OUT/debug"
 cp "$BIN/xnuhost" "$BIN/gpuctl" "$OUT/debug/"
@@ -52,6 +60,7 @@ cat > "$OUT/assets/engine/engine.json" <<JSON
   "files": {
     "libxnuhost.so": {"bytes": $(size "$LIB/libxnuhost.so"), "sha256": "$(sha "$LIB/libxnuhost.so")"},
     "libgpuctl.so": {"bytes": $(size "$LIB/libgpuctl.so"), "sha256": "$(sha "$LIB/libgpuctl.so")"},
+    "liboneiostool.so": {"bytes": $(size "$LIB/liboneiostool.so"), "sha256": "$(sha "$LIB/liboneiostool.so")"},
     "testimage/kernel.kc": {"bytes": $(size "$OUT/assets/engine/testimage/kernel.kc"), "sha256": "$(sha "$OUT/assets/engine/testimage/kernel.kc")"},
     "testimage/os.img": {"bytes": $(size "$OUT/assets/engine/testimage/os.img"), "sha256": "$(sha "$OUT/assets/engine/testimage/os.img")"}
   }

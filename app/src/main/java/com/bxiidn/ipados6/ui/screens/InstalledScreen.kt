@@ -160,6 +160,7 @@ fun InstalledScreen(graph: AppGraph, wide: Boolean) {
                     }
                 },
                 onConfig = { ram, disk -> work("Menyimpan") { graph.systems.updateConfig(s.id) { it.copy(ramMb = ram, dataDiskGb = disk) }; null } },
+                onDecrypt = { work("Mendekripsi image AEA (log di Engine & Boot Log)") { graph.decryptSystem(s) } },
             )
         }
     }
@@ -220,6 +221,7 @@ private fun SystemCard(
     onExport: () -> Unit,
     onUninstall: () -> Unit,
     onConfig: (Int, Int) -> Unit,
+    onDecrypt: () -> Unit,
 ) {
     val p = LocalPalette.current
     val usage = remember(s, refreshKey) { graph.systems.usage(s.id) }
@@ -254,13 +256,14 @@ private fun SystemCard(
                         val st = when {
                             !m.crcOk -> Status.FAILED
                             m.digest == "match" -> Status.VERIFIED
-                            m.digest == "mismatch" -> Status.PARTIAL
+                            m.isAea && m.plainFile != null -> Status.VERIFIED
                             else -> Status.PARTIAL
                         }
-                        val what = when (m.digest) {
-                            "match" -> "CRC-32 dan digest Apple cocok"
-                            "mismatch" -> "CRC-32 cocok, digest Apple berbeda"
-                            "aea" -> "CRC-32 cocok; terenkripsi AEA"
+                        val what = when {
+                            m.digest == "match" -> "CRC-32 dan digest Apple cocok"
+                            m.digest == "mismatch" -> "CRC-32 cocok, digest Apple berbeda"
+                            m.isAea && m.plainFile != null -> "didekripsi; setiap segmen diautentikasi HMAC AEA"
+                            m.isAea -> "CRC-32 cocok; masih terenkripsi AEA"
                             else -> "CRC-32 cocok"
                         }
                         CheckRow("${m.role} · ${bytes(m.bytes)}", st, what)
@@ -304,6 +307,9 @@ private fun SystemCard(
         )
         Hairline(Modifier.padding(vertical = 16.dp))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (s.encryptedMembers.isNotEmpty() && graph.engine.oneiosTool.exists()) {
+                ActionButton("Dekripsi image AEA", onDecrypt, Glyphs.Check, ButtonKind.Primary, enabled = engineBusy == null)
+            }
             ActionButton("Snapshot", onSnapshot, Glyphs.Snapshot)
             ActionButton("Ekspor data", onExport, Glyphs.Export)
             ActionButton("Reset iPadOS", onReset, Glyphs.Reset, ButtonKind.Danger)

@@ -13,6 +13,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
@@ -68,6 +69,7 @@ fun AboutScreen() {
             KeyValue("Akun", "Tidak perlu login atau registrasi.")
             KeyValue("Data", "Tanpa telemetry dan tanpa pengumpulan data pribadi.")
             KeyValue("File Apple", "Tidak ada di APK atau repositori. Firmware diambil dari server Apple di tablet Anda.")
+            KeyValue("Sertifikat APK", signingCert(LocalContext.current))
             KeyValue("Afiliasi", "Tidak berafiliasi dengan Apple atau Xiaomi. iPadOS adalah merek Apple Inc.")
             Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ActionButton("Repositori", { uri.openUri("https://github.com/BxiiDN/iPadOS6-") }, Glyphs.ChevronRight)
@@ -89,3 +91,13 @@ fun AboutScreen() {
         }
     }
 }
+
+/** SHA-256 of the certificate this APK is signed with: an update installs over the app only with the same one. */
+private fun signingCert(ctx: android.content.Context): String = runCatching {
+    val info = ctx.packageManager.getPackageInfo(ctx.packageName, android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES)
+    val cert = info.signingInfo!!.apkContentsSigners.first().toByteArray()
+    val sha = java.security.MessageDigest.getInstance("SHA-256").digest(cert).joinToString("") { "%02x".format(it) }
+    val subject = (java.security.cert.CertificateFactory.getInstance("X.509")
+        .generateCertificate(cert.inputStream()) as java.security.cert.X509Certificate).subjectX500Principal.name
+    "SHA-256 ${sha.take(16)}…${sha.takeLast(8)} ($subject)"
+}.getOrDefault("tidak terbaca")

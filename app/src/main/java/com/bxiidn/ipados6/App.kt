@@ -22,6 +22,7 @@ import com.bxiidn.ipados6.core.runtime.GateCheck
 import com.bxiidn.ipados6.core.runtime.GateInput
 import com.bxiidn.ipados6.core.runtime.HostedRuntime
 import com.bxiidn.ipados6.core.runtime.RuntimeGate
+import com.bxiidn.ipados6.core.system.BackupManager
 import com.bxiidn.ipados6.core.system.InstalledSystem
 import com.bxiidn.ipados6.core.system.SystemStore
 import kotlinx.coroutines.CoroutineScope
@@ -57,6 +58,7 @@ class AppGraph(val context: Context) {
     val engine = Engine(context, crashes)
     val runtime = HostedRuntime(context, engine)
     val perf = PerfSampler(context, paths.root)
+    val backup = BackupManager(context, paths, systems)
 
     private val hostFlow = MutableStateFlow<HostReport?>(null)
     val host: StateFlow<HostReport?> = hostFlow
@@ -97,6 +99,29 @@ class AppGraph(val context: Context) {
         val ram = if (system.config.ramMb > 0) system.config.ramMb else s.guestRamMb
         val args = runtime.sessionArgs(system, systems.dir(system.id), ram, 6, s.refreshHz, s.renderScalePercent)
         return runtime.start(checks, args, if (s.autoRestart) s.maxRestarts else 0)
+    }
+
+    /**
+     * Decrypts the system's AEA images one by one with oneios-tool, records each decrypted file in system.json and
+     * removes the encrypted original after success (it is 10+ GB and can be fetched from Apple again).
+     */
+    suspend fun decryptSystem(system: InstalledSystem): String = withContext(Dispatchers.IO) {
+        val dir = systems.dir(system.id)
+        var current = system
+        for (m in system.members.filter { it.encrypted }) {
+            val input = File(dir, m.file)
+            if (!input.isFile) return@withContext "Berkas ${m.file} tidak ada: instal ulang firmware."
+            val free = android.os.StatFs(dir.absolutePath).availableBytes
+            if (free < m.bytes + (1L shl 30)) return@withContext "Ruang kurang untuk mendekripsi ${input.name}: perlu sekitar ${m.bytes / 1_000_000_000 + 1} GB."
+            val out = File(input.parentFile, input.name.removeSuffix(".aea"))
+            val r = engine.aeaDecrypt(input, out, File(paths.state, "aea-keys"))
+            if (r.status != Status.VERIFIED) return@withContext "Dekripsi ${input.name} gagal: ${r.summary}"
+            val rel = out.relativeTo(dir).path
+            current = current.copy(members = current.members.map { if (it.role == m.role) it.copy(plainFile = rel) else it })
+            systems.save(current)
+            input.delete()
+        }
+        "Semua image AEA ${system.title} sudah didekripsi."
     }
 
     /** Shutdown, wait for the engine to end, start again. */

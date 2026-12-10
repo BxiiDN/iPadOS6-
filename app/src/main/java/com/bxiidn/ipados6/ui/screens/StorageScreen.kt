@@ -1,6 +1,14 @@
 package com.bxiidn.ipados6.ui.screens
 
 import android.os.StatFs
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import com.bxiidn.ipados6.ui.ToggleRow
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -40,6 +48,32 @@ fun StorageScreen(graph: AppGraph) {
     val systems by graph.systems.systems.collectAsStateWithLifecycle()
     val jobs by graph.jobs.jobs.collectAsStateWithLifecycle()
     var tick by remember { mutableIntStateOf(0) }
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf<String?>(null) }
+    var withDisks by remember { mutableStateOf(true) }
+    val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            busy = "Mencadangkan…"
+            val msg = runCatching {
+                withContext(Dispatchers.IO) { graph.backup.export(ctx.contentResolver, uri, withDisks) { n -> busy = "Mencadangkan $n" } }
+            }.fold({ "Cadangan selesai: ${it.files} berkas, ${bytes(it.bytes)}, ${it.systems} sistem." }, { "Cadangan gagal: ${it.message}" })
+            busy = null
+            toast(ctx, msg)
+        }
+    }
+    val restorer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            busy = "Memulihkan…"
+            val msg = runCatching {
+                withContext(Dispatchers.IO) { graph.backup.restore(ctx.contentResolver, uri) { n -> busy = "Memulihkan $n" } }
+            }.fold({ "Dipulihkan: ${it.files} berkas, ${it.systems} sistem. Buka ulang aplikasi agar setelan terbaca." }, { "Pemulihan gagal: ${it.message}" })
+            busy = null
+            tick++
+            toast(ctx, msg)
+        }
+    }
 
     val st = remember(tick) { runCatching { StatFs(graph.paths.root.absolutePath) }.getOrNull() }
     val total = st?.totalBytes ?: 0L
@@ -64,6 +98,21 @@ fun StorageScreen(graph: AppGraph) {
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Panel(Modifier.fillMaxWidth()) {
+            SectionLabel("Cadangan dan migrasi")
+            Text(
+                "Android menghapus data aplikasi saat di-uninstall, dan APK dengan sertifikat berbeda hanya bisa dipasang setelah uninstall. " +
+                    "Cadangkan dulu ke folder di luar aplikasi (misalnya Download), pasang APK baru, lalu pulihkan. Firmware Apple tidak ikut dicadangkan; " +
+                    "\"Instal langsung\" mengambilnya lagi tanpa menyentuh data yang dipulihkan.",
+                style = Type.small, color = p.textMuted,
+            )
+            ToggleRow("Sertakan disk data dan snapshot", "Data iPadOS (sparse; bisa besar).", withDisks) { withDisks = it }
+            busy?.let { Text(it, style = Type.small, color = p.accent, modifier = Modifier.padding(bottom = 6.dp)) }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ActionButton("Cadangkan semua", { exporter.launch("ipados6-backup-${System.currentTimeMillis() / 1000}.zip") }, Glyphs.Export, ButtonKind.Primary, enabled = busy == null)
+                ActionButton("Pulihkan cadangan", { restorer.launch(arrayOf("application/zip", "application/octet-stream")) }, Glyphs.Import, enabled = busy == null)
+            }
+        }
         Panel(Modifier.fillMaxWidth()) {
             SectionLabel("Sistem terpasang")
             if (systems.isEmpty()) Text("Tidak ada.", style = Type.body, color = p.textMuted)
