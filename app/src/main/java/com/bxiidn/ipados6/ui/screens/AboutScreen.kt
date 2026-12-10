@@ -31,7 +31,9 @@ private data class Credit(val name: String, val license: String, val use: String
 
 private val credits = listOf(
     Credit("ASoftware iOS for Android", "MIT", "Referensi arsitektur: setup dari server Apple, pemilihan anggota IPSW, temuan KGSL 5.10", "https://github.com/alpersamur3/asoft-ios-android"),
-    Credit("OneiOS", "MIT", "Engine xnuhost, emulasi non-PAC, renderer KGSL SVM (rencana integrasi)", "https://github.com/akshaynexus/OneiOS"),
+    Credit("OneiOS", "MIT (tiga file loader BSD-2-Clause-Patent)", "Dibundel: engine xnuhost, gpuctl, test kernel; emulasi non-PAC dan renderer KGSL", "https://github.com/akshaynexus/OneiOS"),
+    Credit("virglrenderer (Droid-VM, drm2kgsl)", "MIT", "Dibundel di xnuhost: renderer 3D KGSL", "https://github.com/Droid-VM/virglrenderer"),
+    Credit("asoft-hosted", "MIT / APSL-2.0", "Referensi engine C dan perbaikan KGSL kernel lama", "https://github.com/alpersamur3/asoft-hosted"),
     Credit("UniXNU", "BSD-2-Clause-Patent", "Profil OS iPadOS 27.0.1 dan seri patch XNU", "https://github.com/UniXNU/UniXNU"),
     Credit("Droid-VM UniXNU", "BSD-2-Clause-Patent", "Board iPadOS 27 di Snapdragon (referensi profil)", "https://github.com/Droid-VM/UniXNU-droidvm"),
     Credit("Mesa (Turnip)", "MIT", "Driver Vulkan Adreno (rencana)", "https://gitlab.freedesktop.org/mesa/mesa"),
@@ -56,8 +58,8 @@ fun AboutScreen() {
             SectionLabel("Tentang")
             Text(
                 "Pengelola untuk menjalankan iPadOS asli di Xiaomi Pad 6 lewat XNU hosted di atas kernel Linux Android. " +
-                    "Build ini memasang dan memverifikasi firmware asli dari server Apple serta mengukur kesiapan perangkat. " +
-                    "Engine boot belum dibundel, jadi iPadOS belum bisa dijalankan; aplikasi menampilkan alasannya apa adanya.",
+                    "Build ini membawa engine xnuhost (OneiOS) yang bisa diuji langsung di tablet, serta memasang dan memverifikasi firmware asli dari server Apple. " +
+                    "Kernel collection hosted untuk iPad belum ada, jadi iPadOS belum bisa di-boot; tombol Start menampilkan alasannya apa adanya.",
                 style = Type.body, color = p.text,
             )
             Hairline(Modifier.padding(vertical = 14.dp))

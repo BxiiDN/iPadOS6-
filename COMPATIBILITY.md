@@ -8,13 +8,23 @@ Belum ada laporan dari Xiaomi Pad 6 fisik untuk build ini. Semua kolom di bawah 
 
 | Versi | Profil kernel hosted | Runtime | GPU | Status |
 |---|---|---|---|---|
-| iPadOS 27.x | Referensi UniXNU/Droid-VM 27.0.1 (j820ap); belum ada seri hosted untuk iPad | belum dibundel | metal2vulkan-rt + Turnip (belum dibangun untuk a650) | UNTESTED |
-| iPadOS 26.x | tidak ada | belum dibundel | tidak ada | UNTESTED |
-| iPadOS 18.x | tidak ada | belum dibundel | tidak ada | UNTESTED |
-| iPadOS 17.x | tidak ada (UniXNU-pipa memakai boot langsung, dikecualikan) | belum dibundel | tidak ada | UNTESTED |
-| iPadOS 16.x | tidak ada | belum dibundel | tidak ada | UNTESTED |
+| iPadOS 27.x | Referensi UniXNU/Droid-VM 27.0.1 (j820ap); belum ada seri hosted untuk iPad | xnuhost dibundel, belum diuji di tablet | metal2vulkan-rt + Turnip (belum dibangun untuk a650) | UNTESTED |
+| iPadOS 26.x | tidak ada | xnuhost dibundel | tidak ada | UNTESTED |
+| iPadOS 18.x | tidak ada | xnuhost dibundel | tidak ada | UNTESTED |
+| iPadOS 17.x | tidak ada (UniXNU-pipa memakai boot langsung, dikecualikan) | xnuhost dibundel | tidak ada | UNTESTED |
+| iPadOS 16.x | tidak ada | xnuhost dibundel | tidak ada | UNTESTED |
 
 Akselerasi GPU: **tidak ada versi yang punya akselerasi GPU di build ini.**
+
+## Engine (xnuhost OneiOS)
+
+| Uji | GitHub arm64 runner (Linux, CPU dengan PAC) | Xiaomi Pad 6 |
+|---|---|---|
+| `xnuhost --selftest` | VERIFIED (2026-12-10: "this host can run xnuhost") | UNTESTED |
+| Boot test kernel (3 vCPU, 256 MiB) | VERIFIED (`TESTKERNEL: all passed`) | UNTESTED |
+| Restart di tempat (9 start, exit 3) | VERIFIED | UNTESTED |
+| `gpuctl` (KGSL lewat drm2kgsl) | tidak berlaku (tidak ada Adreno) | UNTESTED |
+| Emulasi non-PAC | tidak terpakai (runner punya PAC) | UNTESTED |
 
 ## Fungsi aplikasi (di Android)
 

@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.2.0-native — 2026-12-10
+
+Alpha eksperimental. Engine XNU hosted dibundel dan bisa diuji di tablet. **iPadOS belum boot** (kernel collection hosted untuk iPad belum ada).
+
+- Engine: OneiOS xnuhost (Rust) dan gpuctl dibangun dengan NDK 28.2 di CI dari commit yang dipin (`engine/pins.env`), dimasukkan ke APK sebagai `libxnuhost.so` dan `libgpuctl.so`, plus image test kernel.
+- CI: job `engine-arm64` mem-boot test kernel di runner arm64 asli (selftest, boot, restart loop).
+- Halaman Engine & Boot Log: uji mandiri, boot test kernel, cek GPU, info host, log langsung, verifikasi SHA-256.
+- Pencatat kernel panic/crash dan pemulihan crash otomatis.
+- Start iPadOS menjalankan xnuhost dengan image set sistem bila semua pemeriksaan lulus (termasuk kernel.kc).
+- Data store memakai `data.img` milik engine (dibuat dan di-seed oleh engine saat start pertama).
+- Workflow riset `kernel.yml`: build kernel XNU hosted OneiOS di Linux dengan corecrypto asli (artefak saja).
+
 ## 0.1.0-alpha — 2026-12-10
 
 Rilis pertama. Eksperimental: **iPadOS belum bisa boot** (engine XNU hosted belum dibundel). Tombol Start menampilkan penghalang yang terukur.
