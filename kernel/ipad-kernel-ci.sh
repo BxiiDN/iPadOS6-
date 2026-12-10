@@ -19,6 +19,7 @@ mkdir -p "$W" "$OUT/records" "$OUT/reports"
 cd "$SRC"
 sh scripts/setup/get-references.sh NativeHidInput NativeMobileDisplay NativeAdreno NativeMetal AdrenoPM4 ArmSmmu4K XnuPrelink \
   IOHIDFamily ownervisor applebox droidvm-meta-repo OneiOS-A56 Jesvi-iOS
+python3 "$HERE/ipad_overlay.py" "$SRC"
 cargo build --release --manifest-path tools/oneios-tool/Cargo.toml --target-dir tools/oneios-tool/target
 T=$SRC/tools/oneios-tool/target/release/oneios-tool
 export ONEIOS_TOOL=$T
@@ -86,9 +87,18 @@ K=out/kernel/current-hosted-ipad
 cp "$K/xnu.macho" "$K/xnu.macho.build.json" "$OUT/"
 
 echo "== 4. prelink with the iPad kernelcache"
+prelink() {
+  env BUILD=24A446 KERNEL="$SRC/$K/xnu.macho" KERNELCACHE="$W/ipad17.macho" bash kernel/prelink/build.sh 2>&1 | tee "$OUT/reports/prelink$1.log"
+  return "${PIPESTATUS[0]}"
+}
 set +e
-env BUILD=24A446 KERNEL="$SRC/$K/xnu.macho" KERNELCACHE="$W/ipad17.macho" bash kernel/prelink/build.sh 2>&1 | tee "$OUT/reports/prelink.log"
-rc=${PIPESTATUS[0]}
+prelink ""
+rc=$?
+if [ "$rc" != 0 ] && python3 "$HERE/ipad_review.py" "$SRC" "$OUT/reports/prelink.log" | tee "$OUT/reports/review.log"; then
+  cp kernel/prelink/pairs-24A446.json kernel/prelink/stubs-24A446.json "$OUT/records/kernel/prelink/"
+  prelink "-2"
+  rc=$?
+fi
 set -e
 KC=out/kernel/24A446
 for f in kernel.kc.build.json kernel.kc.binds.json kernel.kc.prelink.json; do [ -f "$KC/$f" ] && cp "$KC/$f" "$OUT/reports/"; done
