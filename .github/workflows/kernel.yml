@@ -11,7 +11,7 @@ on:
         default: "ios-27.0.1-24A446"
   push:
     branches: [main]
-    paths: ["kernel/**", "engine/pins.env", ".github/workflows/kernel.yml"]
+    paths: ["kernel/build-hosted-ci.sh", ".github/workflows/kernel.yml"]
 
 permissions:
   contents: read
