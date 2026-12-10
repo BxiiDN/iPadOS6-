@@ -10,7 +10,8 @@ OUT=$(mkdir -p "$2" && cd "$2" && pwd)
 PROFILE=${3:-ios-27.0.1-24A446}
 cd "$SRC"
 # The references the hosted board's archives compile (kernel/patches/oneios-hosted: hid, display, gpu, audio, codec).
-sh scripts/setup/get-references.sh NativeHidInput NativeMobileDisplay NativeAdreno AdrenoPM4 ArmSmmu4K XnuPrelink IOHIDFamily
+sh scripts/setup/get-references.sh NativeHidInput NativeMobileDisplay NativeAdreno NativeMetal AdrenoPM4 ArmSmmu4K XnuPrelink \
+  IOHIDFamily ownervisor applebox droidvm-meta-repo OneiOS-A56 Jesvi-iOS
 env HOSTED_OUT=ci ONEIOS_OS_PROFILE="$PROFILE" ONEIOS_CRYPTO=original bash kernel/build-hosted.sh
 K=out/kernel/current-hosted-ci
 ls -l "$K"

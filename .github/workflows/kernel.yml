@@ -65,5 +65,5 @@ jobs:
           name: hosted-kernel
           path: |
             out/kernel
-            ext/OneiOS/logs
+            ext/OneiOS/out/kernel-hosted-ci/unixnu/oneios/*/oneios_hosted/logs
           if-no-files-found: ignore
