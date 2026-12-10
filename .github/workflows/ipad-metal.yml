@@ -116,7 +116,7 @@ jobs:
           mkdir -p src
           for d in Droid-VM-UniXNU NativeMetal NativeAdreno NativeMobileDisplay AdrenoPM4 metal2vulkan mesa-droidvm; do git -C "$O/external/$d" archive --format=tar.gz -o "$PWD/src/$d-$(git -C "$O/external/$d" rev-parse --short=12 HEAD).tar.gz" HEAD; done
           (cd "$O" && git diff > "$GITHUB_WORKSPACE/out/metal/src/oneios-ipados6-changes.diff"; git ls-files --others --exclude-standard userland runtime tools | tar czf "$GITHUB_WORKSPACE/out/metal/src/oneios-ipados6-new-files.tar.gz" -T -)
-          printf 'OneiOS %s (MIT) with iPadOS6 engine/oneios-ipad/apply.py; NativeMetal (MIT), metal2vulkan (GPL-2.0-or-later / GPL-3.0 / LGPL-3.0), Mesa (MIT, parts GPL-2.0).\nBuilt with Xcode %s, iPhoneOS SDK %s.\n' "$ONEIOS_SHA" "$(xcodebuild -version | head -1 | cut -d' ' -f2)" "$(xcrun --sdk iphoneos --show-sdk-version)" > src/README.txt
+          printf 'OneiOS %s (MIT) with iPadOS6 engine/oneios-ipad/apply.py; NativeMetal (MIT), metal2vulkan (GPL-2.0-or-later / GPL-3.0 / LGPL-3.0), Mesa (MIT, parts GPL-2.0).\nBuilt with Xcode %s, iPhoneOS SDK %s.\n' "$ONEIOS_SHA" "$(xcodebuild -version > xv.txt 2>/dev/null; sed -n 1p xv.txt | cut -d' ' -f2; rm -f xv.txt)" "$(xcrun --sdk iphoneos --show-sdk-version)" > src/README.txt
           zip -qr ipados6-metal-sources-iPad17-3-24A446.zip src
           shasum -a 256 ipados6-metal-iPad17-3-24A446.zip ipados6-metal-sources-iPad17-3-24A446.zip | tee metal.sha256
           cp "$RUNNER_TEMP/metal.log" .

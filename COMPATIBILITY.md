@@ -8,7 +8,7 @@ Bukti terakhir: Diagnostics Xiaomi Pad 6 (0.3.0-native, 2026-12-10) dan boot iPa
 
 | Versi | Kernel hosted | Image set | Boot | GPU |
 |---|---|---|---|---|
-| iPadOS 27.0.1 (24A446) iPad17,3 / j820ap | VERIFIED (CI): dibangun, di-prelink, audit 0 kegagalan | VERIFIED (CI, dua runner): 21 berkas, 16,86 GB, diverifikasi oneios-tool | **PARTIAL**: runner arm64 sampai SpringBoard dan frame pertama (lihat di bawah); Xiaomi Pad 6 UNTESTED | komposisi CPU (plug-in Metal iPad belum dibangun) |
+| iPadOS 27.0.1 (24A446) iPad17,3 / j820ap | VERIFIED (CI dan tablet): prelink di tablet = kit | VERIFIED (CI, dua runner) | **PARTIAL**: runner arm64 sampai SpringBoard dan frame pertama; Xiaomi Pad 6 UNTESTED | plug-in Metal iPad dibangun (0.5.0); di tablet UNTESTED |
 | iPadOS 26.x, 18.x, 17.x, 16.x | tidak ada | tidak ada | UNTESTED | tidak ada |
 
 ## Boot iPadOS 27.0.1 iPad17,3 di runner arm64 (Linux, 4 vCPU, RAM guest 4 GiB, tanpa layar)
@@ -85,7 +85,7 @@ Diuji dari dalam iPadOS di Xiaomi Pad 6: **belum ada** (butuh boot di tablet). S
 | Tombol daya | tidak bisa ditangkap aplikasi | FAILED (Android tidak meneruskannya) |
 | Rotasi / accelerometer / gyroscope | 0.5.0: SensorManager Android → FIFO → perangkat motion guest (oneios-motion=7); fusi oleh CoreMotion iOS | **VERIFIED di runner**: ±1165 frame/menit diterima iOS, laporan accelerometer, gyroscope dan orientasi; tablet UNTESTED |
 | Wi-Fi, Bluetooth, kamera, speaker, mikrofon, baterai, kecerahan | bridge Treble xnuhost; tanpa root kemungkinan ditolak SELinux | UNTESTED |
-| GPU / Metal | KGSL SVM siap di host; plug-in Metal iPad belum ada | FAILED (komposisi CPU) |
+| GPU / Metal | KGSL SVM di host (VERIFIED di tablet); plug-in Metal iPad17,3 (NativeAdrenoMetal + Turnip a650 + metal2vulkan-rt) dibangun di runner xcode-27 | **PARTIAL**: dibangun dan lulus macho-check terhadap stub iOS 27 iPad (CI, 0.5.0); dipakai iPadOS di tablet: UNTESTED |
 
 Sisi Android diukur oleh Diagnostics.
 

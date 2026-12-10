@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.5.0-native — 2026-12-10
+
+Alpha eksperimental. **iPadOS belum di-boot di Xiaomi Pad 6 fisik.** Kernel.kc yang Anda buat di tablet tetap dipakai, tidak dibangun ulang.
+
+- **Image set di tablet, dengan atau tanpa jaringan untuk oneios-tool**: bila `image fetch` oneios-tool gagal, aplikasi mengambil sendiri komponen yang kurang dari IPSW Apple dengan pembaca Kotlin-nya (resume, CRC-32). Untuk sistem dari IPSW yang diimpor, semuanya diambil dari file itu (mode offline). Komponen yang sudah ada tidak dibaca ulang. Dekripsi AEA tetap butuh kunci dari layanan Apple, sekali saja.
+- **Rotasi tanpa root**: accelerometer dan gyroscope Android (SensorManager) diteruskan ke perangkat motion guest. iOS (CoreMotion) yang menggabungkan keduanya, seperti di iPad. Di runner, iOS menerima ±1165 frame per menit, termasuk laporan orientasi.
+- **Uji input dari dalam iPadOS (runner)**: tap lewat jalur input aplikasi tercatat iOS sebagai satu sentuhan di tengah layar, dan perangkat pena (Digitizer/Stylus, Built-In) terdaftar di iOS.
+- **Plug-in GPU iPadOS (Metal → metal2vulkan-rt → Turnip a650)**: dibangun di runner macOS `xcode-27` GitHub (Xcode 27.1, iPhoneOS SDK 27.1) dengan stub iOS 27 dari shared cache iPad17,3 sendiri. Peta alamat QuartzCore iPad memakai nilai upstream, yang memang milik cache iPad17,3 24A446; pemeriksaan instruksi saat runtime tetap aktif. Aplikasi memasangnya sebagai `kernel.kc.gpuaddon` di image set (SHA-256 diperiksa). Turnip dan bridge metal2vulkan-rt untuk arm64e iOS 27 sudah terbukti terbangun; status bundle akhir ada di catatan rilis.
+- Kode sumber plug-in (metal2vulkan GPL, Mesa, NativeMetal) dilampirkan bersama binernya.
+
 ## 0.4.1-native — 2026-12-10
 
 - **Perbaikan: oneios-tool bisa me-resolve nama di tablet.** Di 0.4.0, "Buat image set" menunggu 30 menit lalu gagal (`Dns Failed: ... No address associated with hostname`): oneios-tool adalah biner statis, dan libc statis Android tidak punya klien netd. Sekarang aplikasi memberi alamat host Apple yang di-resolve Android dan server DNS jaringan aktif. Resolver oneios-tool memakai keduanya bila getaddrinfo gagal (query A lewat UDP; diuji dengan unit test).
