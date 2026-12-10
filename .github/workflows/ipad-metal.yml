@@ -67,8 +67,9 @@ jobs:
           for d in NativeMetal metal2vulkan mesa-droidvm; do
             echo "== $d $(git -C external/$d rev-parse HEAD)"
             ls external/$d | grep -iE '^(license|copying|notice)' || echo "(no license file at the top)"
-            for f in external/$d/LICENSE* external/$d/COPYING*; do [ -f "$f" ] && head -5 "$f"; done
+            for f in external/$d/LICENSE* external/$d/COPYING*; do if [ -f "$f" ]; then head -5 "$f"; fi; done
           done
+          true
       - name: The guest's iOS 27 stubs from the iPad17,3 SystemOS (fetched and decrypted on this runner only)
         run: |
           W=$RUNNER_TEMP/ipad; mkdir -p $W
@@ -95,7 +96,15 @@ jobs:
           mkdir -p "$GITHUB_WORKSPACE/out/metal"
           zip -qry "$GITHUB_WORKSPACE/out/metal/ipados6-metal-iPad17,3-24A446.zip" .
           cd "$GITHUB_WORKSPACE/out/metal"
-          shasum -a 256 ipados6-metal-iPad17,3-24A446.zip | tee metal.sha256
+          # metal2vulkan is GPL-2.0+/GPL-3.0/LGPL-3.0 (at the user's choice) and parts of Mesa GPL-2.0: the plug-in goes out with
+          # its corresponding source (the three pinned sources and OneiOS's tree with iPadOS6's changes, as built)
+          O="$GITHUB_WORKSPACE/ext/OneiOS"
+          mkdir -p src
+          for d in NativeMetal metal2vulkan mesa-droidvm; do git -C "$O/external/$d" archive --format=tar.gz -o "$PWD/src/$d-$(git -C "$O/external/$d" rev-parse --short=12 HEAD).tar.gz" HEAD; done
+          (cd "$O" && git diff > "$GITHUB_WORKSPACE/out/metal/src/oneios-ipados6-changes.diff"; git ls-files --others --exclude-standard userland runtime tools | tar czf "$GITHUB_WORKSPACE/out/metal/src/oneios-ipados6-new-files.tar.gz" -T -)
+          printf 'OneiOS %s (MIT) with iPadOS6 engine/oneios-ipad/apply.py; NativeMetal (MIT), metal2vulkan (GPL-2.0-or-later / GPL-3.0 / LGPL-3.0), Mesa (MIT, parts GPL-2.0).\nBuilt with Xcode %s, iPhoneOS SDK %s.\n' "$ONEIOS_SHA" "$(xcodebuild -version | head -1 | cut -d' ' -f2)" "$(xcrun --sdk iphoneos --show-sdk-version)" > src/README.txt
+          zip -qr ipados6-metal-sources-iPad17,3-24A446.zip src
+          shasum -a 256 ipados6-metal-iPad17,3-24A446.zip ipados6-metal-sources-iPad17,3-24A446.zip | tee metal.sha256
           cp "$RUNNER_TEMP/metal.log" .
       - uses: actions/upload-artifact@v4
         if: always()
@@ -109,4 +118,4 @@ jobs:
         if: github.event.inputs.release_tag != ''
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "${{ github.event.inputs.release_tag }}" out/metal/ipados6-metal-iPad17,3-24A446.zip out/metal/metal.sha256 --clobber
+        run: gh release upload "${{ github.event.inputs.release_tag }}" out/metal/ipados6-metal-iPad17,3-24A446.zip out/metal/ipados6-metal-sources-iPad17,3-24A446.zip out/metal/metal.sha256 --clobber
