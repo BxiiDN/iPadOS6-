@@ -115,6 +115,12 @@ object Glyphs {
         line(12f, 11f, 12f, 16f)
         line(12f, 8f, 12.01f, 8f)
     }
+    /** A console window with a prompt: the engine and its boot log. */
+    val Console = glyph("console") {
+        rrect(2.5f, 4.5f, 21.5f, 19.5f, 2.2f)
+        moveTo(6.5f, 9.5f); lineTo(9.5f, 12f); lineTo(6.5f, 14.5f)
+        line(11.5f, 15f, 16.5f, 15f)
+    }
     val Play = glyph("play") {
         moveTo(8f, 5.5f); lineTo(18.5f, 12f); lineTo(8f, 18.5f); close()
     }

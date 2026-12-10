@@ -8,6 +8,11 @@ import com.bxiidn.ipados6.core.catalog.CatalogRepository
 import com.bxiidn.ipados6.core.diag.DiagReport
 import com.bxiidn.ipados6.core.diag.DiagnosticsRunner
 import com.bxiidn.ipados6.core.diag.KeyTest
+import com.bxiidn.ipados6.core.Status
+import com.bxiidn.ipados6.core.engine.CrashStore
+import com.bxiidn.ipados6.core.engine.Engine
+import com.bxiidn.ipados6.core.engine.EngineRun
+import com.bxiidn.ipados6.core.runtime.StartResult
 import com.bxiidn.ipados6.core.hw.HostReport
 import com.bxiidn.ipados6.core.jobs.JobEngine
 import com.bxiidn.ipados6.core.jobs.JobStore
@@ -48,7 +53,9 @@ class AppGraph(val context: Context) {
     val systems = SystemStore(paths)
     val jobStore = JobStore(File(paths.state, "jobs.json"))
     val jobs = JobEngine(context, jobStore, paths, systems, catalog, settings)
-    val runtime = HostedRuntime(context)
+    val crashes = CrashStore(File(context.filesDir, "crashes"))
+    val engine = Engine(context, crashes)
+    val runtime = HostedRuntime(context, engine)
     val perf = PerfSampler(context, paths.root)
 
     private val hostFlow = MutableStateFlow<HostReport?>(null)
@@ -77,8 +84,36 @@ class AppGraph(val context: Context) {
             system = system,
             totalRamMb = runtime.totalRamMb(),
             childProcessLimitLifted = runtime.childProcessLimitLifted(),
+            engineSelfTest = engine.results.value["selftest"]?.status ?: Status.UNTESTED,
+            engineBootTest = engine.results.value["boot-test"]?.status ?: Status.UNTESTED,
+            kernelCollection = system != null && runtime.hasKernelCollection(systems.dir(system.id)),
         )
     )
+
+    /** Start iPadOS: the gate, then xnuhost with the system's image set, with crash recovery from the settings. */
+    suspend fun startSystem(system: InstalledSystem): StartResult {
+        val s = settings.state.value
+        val checks = gate(system)
+        val ram = if (system.config.ramMb > 0) system.config.ramMb else s.guestRamMb
+        val args = runtime.sessionArgs(system, systems.dir(system.id), ram, 6, s.refreshHz, s.renderScalePercent)
+        return runtime.start(checks, args, if (s.autoRestart) s.maxRestarts else 0)
+    }
+
+    /** Shutdown, wait for the engine to end, start again. */
+    fun restartSystem(system: InstalledSystem) {
+        scope.launch {
+            runtime.stop()
+            var n = 0
+            while (engine.running.value != null && n++ < 300) kotlinx.coroutines.delay(100)
+            startSystem(system)
+        }
+    }
+
+    /** One engine run from the Engine page, kept off the UI thread. */
+    fun engineRun(block: suspend Engine.() -> EngineRun) {
+        if (engine.running.value != null) return
+        scope.launch { engine.block() }
+    }
 
     fun runDiagnostics() {
         if (diagRunning.value) return
@@ -87,7 +122,12 @@ class AppGraph(val context: Context) {
             try {
                 val h = measureHost()
                 val sys = systems.systems.value.firstOrNull()
-                val report = DiagnosticsRunner(context, paths.root).run(h, gate(sys), KeyTest.result())
+                if (runtime.engineBundled && engine.running.value == null) {
+                    engine.selfTest()
+                    engine.bootTest()
+                    engine.gpuCheck()
+                }
+                val report = DiagnosticsRunner(context, paths.root).run(h, gate(sys), KeyTest.result(), engine.results.value, engine.info)
                 diagFlow.value = report
                 withContext(Dispatchers.IO) {
                     File(paths.reports, "last.json").writeText(report.toJson().toString(1))

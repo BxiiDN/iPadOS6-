@@ -3,6 +3,9 @@ package com.bxiidn.ipados6.core.runtime
 import android.app.ActivityManager
 import android.content.Context
 import android.provider.Settings
+import com.bxiidn.ipados6.core.engine.Engine
+import com.bxiidn.ipados6.core.engine.EngineRun
+import com.bxiidn.ipados6.core.system.InstalledSystem
 import java.io.File
 
 enum class SessionState { STOPPED, STARTING, RUNNING, STOPPING }
@@ -16,20 +19,61 @@ sealed interface StartResult {
  * The hosted iPadOS session. It starts only when every gate check passes; this build carries no engine, so it
  * refuses with the measured reasons rather than pretending to boot.
  */
-class HostedRuntime(private val context: Context) {
+class HostedRuntime(private val context: Context, private val engine: Engine) {
 
-    /** The engine would be an executable shipped as a native library (the only place an app may execute from). */
-    val engineFile: File get() = File(context.applicationInfo.nativeLibraryDir, "libxnuhost.so")
+    /** The engine is an executable shipped as a native library (the only place an app may execute from). */
+    val engineFile: File get() = engine.xnuhost
     val engineBundled: Boolean get() = engineFile.exists()
 
-    var state: SessionState = SessionState.STOPPED
+    @Volatile var state: SessionState = SessionState.STOPPED
         private set
 
-    fun start(checks: List<GateCheck>): StartResult {
-        if (!RuntimeGate.canStart(checks)) return StartResult.Refused(checks)
-        // Every check passed: only possible with an engine in the APK, which this build does not have.
-        return StartResult.Refused(checks)
+    /** The image set xnuhost boots: systems/<id>/imageset (kernel.kc, the disks and manifest.json). */
+    fun imageSet(systemDir: File) = File(systemDir, "imageset")
+    fun hasKernelCollection(systemDir: File) = File(imageSet(systemDir), "kernel.kc").isFile
+
+    /**
+     * xnuhost's command line for a session of [system]: no root (hosted mode), the guest's RAM adaptive (xnuhost's
+     * ram=auto reads MemAvailable at start and sizes for the tasks) or fixed, the screen of this tablet.
+     */
+    fun sessionArgs(system: InstalledSystem, systemDir: File, ramMb: Int, cpus: Int, refreshHz: Int, scalePercent: Int): List<String> {
+        val w = 2880 * scalePercent / 100 / 2 * 2
+        val h = 1800 * scalePercent / 100 / 2 * 2
+        return listOf(
+            "--image", imageSet(systemDir).absolutePath,
+            "--data", File(systemDir, "data").absolutePath,
+            "--session", File(systemDir, "session").apply { mkdirs() }.absolutePath,
+            "--session-abi", "1",
+            "--cpus", cpus.toString(),
+            "--ram", if (ramMb <= 0) "auto" else "${ramMb}M",
+            "--display", "shm", "--width", w.toString(), "--height", h.toString(), "--hz", refreshHz.toString(), "--scale", "2",
+            "--host-device", "auto", "--hw-backend", "treble",
+            "--set", "session-mode=hosted",
+            "--set", "non-pac-emu=auto",
+            "--set", "ram-giveback=1",
+        )
     }
+
+    /** Starts a session when every check passes; runs it to the end on the caller's coroutine. */
+    suspend fun start(checks: List<GateCheck>, args: List<String>, maxRestarts: Int): StartResult {
+        if (!RuntimeGate.canStart(checks)) return StartResult.Refused(checks)
+        state = SessionState.RUNNING
+        try {
+            engine.session(args, maxRestarts) { _, _ -> }
+        } finally {
+            state = SessionState.STOPPED
+        }
+        return StartResult.Started
+    }
+
+    fun stop() {
+        if (state == SessionState.RUNNING) {
+            state = SessionState.STOPPING
+            engine.stop()
+        }
+    }
+
+    fun lastSession(): EngineRun? = engine.results.value["session"]
 
     fun totalRamMb(): Long {
         val am = context.getSystemService(ActivityManager::class.java)

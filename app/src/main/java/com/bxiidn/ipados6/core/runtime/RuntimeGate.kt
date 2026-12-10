@@ -17,6 +17,12 @@ data class GateInput(
     val system: InstalledSystem?,
     val totalRamMb: Long,
     val childProcessLimitLifted: Boolean?,
+    /** Last xnuhost --selftest on this device. */
+    val engineSelfTest: Status = Status.UNTESTED,
+    /** Last boot of the engine's test kernel on this device. */
+    val engineBootTest: Status = Status.UNTESTED,
+    /** The installed system has a hosted kernel collection (imageset/kernel.kc) built for its board. */
+    val kernelCollection: Boolean = false,
 )
 
 object RuntimeGate {
@@ -26,7 +32,37 @@ object RuntimeGate {
             GateCheck(
                 "engine", "Engine XNU hosted (xnuhost)",
                 if (i.engineBundled) Status.VERIFIED else Status.FAILED,
-                if (i.engineBundled) "libxnuhost.so ada di APK." else "Build ini belum membawa engine. Tidak ada yang bisa di-boot.",
+                if (i.engineBundled) "libxnuhost.so (OneiOS xnuhost) ada di APK." else "Build ini belum membawa engine. Tidak ada yang bisa di-boot.",
+            )
+        )
+        if (i.engineBundled) {
+            add(
+                GateCheck(
+                    "engine-selftest", "Uji mandiri engine di tablet ini", i.engineSelfTest,
+                    when (i.engineSelfTest) {
+                        Status.VERIFIED -> "xnuhost --selftest lulus di perangkat ini."
+                        Status.UNTESTED -> "Belum dijalankan. Buka Engine & Boot Log > Uji mandiri."
+                        else -> "xnuhost --selftest tidak lulus di perangkat ini; lihat log."
+                    },
+                )
+            )
+            add(
+                GateCheck(
+                    "engine-boot", "Boot test kernel di tablet ini", i.engineBootTest,
+                    when (i.engineBootTest) {
+                        Status.VERIFIED -> "Mesin XNU hosted (vCPU, trap, host call, memori) berjalan di kernel Android ini tanpa root."
+                        Status.UNTESTED -> "Belum dijalankan. Buka Engine & Boot Log > Boot test kernel."
+                        else -> "Test kernel tidak lulus di perangkat ini; lihat log dan catatan crash."
+                    },
+                )
+            )
+        }
+        add(
+            GateCheck(
+                "kernel-collection", "Kernel collection hosted (kernel.kc)",
+                if (i.kernelCollection) Status.VERIFIED else Status.FAILED,
+                if (i.kernelCollection) "imageset/kernel.kc ada untuk sistem ini."
+                else "Belum ada kernel XNU hosted yang di-prelink untuk ${i.system?.board?.ifEmpty { null } ?: i.profile.board ?: "board ini"}. Kit kernel iPad belum dibangun.",
             )
         )
 

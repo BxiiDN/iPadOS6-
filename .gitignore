@@ -12,3 +12,5 @@ local.properties
 *.dmg
 *.aea
 out/
+app/src/main/jniLibs/
+app/src/main/assets/engine/

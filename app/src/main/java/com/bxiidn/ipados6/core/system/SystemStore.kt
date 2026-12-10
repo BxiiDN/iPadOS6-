@@ -83,7 +83,7 @@ data class InstalledSystem(
 data class SystemUsage(val firmwareBytes: Long, val diskLogical: Long, val diskAllocated: Long, val snapshotsAllocated: Long, val snapshots: List<String>)
 
 /**
- * Installed systems, one directory each (systems/<id>): system.json, firmware/, data/disk.img (sparse) and
+ * Installed systems, one directory each (systems/<id>): system.json, firmware/, data/data.img (the engine's sparse Data store) and
  * snapshots/<name>/disk.img. Every version's data is separate; updating the app (the runtime) never touches them.
  */
 class SystemStore(private val paths: Paths) {
@@ -100,7 +100,8 @@ class SystemStore(private val paths: Paths) {
     fun get(id: String) = flow.value.firstOrNull { it.id == id }
 
     fun dir(id: String) = paths.system(id)
-    fun disk(id: String) = File(dir(id), "data/disk.img")
+    /** xnuhost's Data store: created sparse (32 GiB, seeded) by the engine on a system's first start. */
+    fun disk(id: String) = File(dir(id), "data/data.img")
     fun firmwareDir(id: String) = File(dir(id), "firmware")
     private fun snapshotsDir(id: String) = File(dir(id), "snapshots")
 
@@ -115,13 +116,16 @@ class SystemStore(private val paths: Paths) {
     fun updateConfig(id: String, f: (SystemConfig) -> SystemConfig) {
         val s = get(id) ?: return
         val n = f(s.config)
-        if (n.dataDiskGb > s.config.dataDiskGb) SparseIo.createOrGrow(disk(id), n.dataDiskGb.toLong() shl 30)
+        // Grow only a store the engine already made (an empty file made here would skip the engine's seeding).
+        if (n.dataDiskGb > s.config.dataDiskGb && disk(id).exists()) SparseIo.createOrGrow(disk(id), n.dataDiskGb.toLong() shl 30)
         save(s.copy(config = n.copy(dataDiskGb = maxOf(n.dataDiskGb, s.config.dataDiskGb))))
     }
 
+    /** The data directory; the store itself is made by the engine at the first start, then grown to the setting. */
     fun ensureDisk(id: String) {
         val s = get(id) ?: return
-        SparseIo.createOrGrow(disk(id), s.config.dataDiskGb.toLong() shl 30)
+        File(dir(id), "data").mkdirs()
+        if (disk(id).exists()) SparseIo.createOrGrow(disk(id), s.config.dataDiskGb.toLong() shl 30)
     }
 
     fun usage(id: String): SystemUsage {
@@ -154,11 +158,10 @@ class SystemStore(private val paths: Paths) {
         refresh()
     }
 
-    /** Erases iPadOS's data: a fresh empty disk of the same size. Firmware and snapshots stay. */
+    /** Erases iPadOS's data: the store goes, and the engine makes it again from the seed at the next start. */
     fun reset(id: String) {
-        val s = get(id) ?: return
+        if (get(id) == null) return
         disk(id).delete()
-        SparseIo.createOrGrow(disk(id), s.config.dataDiskGb.toLong() shl 30)
     }
 
     fun uninstall(id: String) {
@@ -176,7 +179,7 @@ class SystemStore(private val paths: Paths) {
             z.closeEntry()
             val d = disk(id)
             if (d.exists()) {
-                z.putNextEntry(ZipEntry("data/disk.img"))
+                z.putNextEntry(ZipEntry("data/data.img"))
                 SparseIo.writeTo(d, z, progress)
                 z.closeEntry()
             }
@@ -196,9 +199,9 @@ class SystemStore(private val paths: Paths) {
                         if (get(meta.id) == null) throw IOException("Pasang ${meta.title} dulu, lalu impor datanya.")
                         targetId = meta.id
                     }
-                    "data/disk.img" -> {
+                    "data/data.img", "data/disk.img" -> {
                         val id = targetId ?: throw IOException("Ekspor tidak valid: system.json harus di awal.")
-                        val tmp = File(dir(id), "data/disk.img.import")
+                        val tmp = File(dir(id), "data/data.img.import")
                         SparseIo.readFrom(z, tmp)
                         val d = disk(id)
                         d.delete()

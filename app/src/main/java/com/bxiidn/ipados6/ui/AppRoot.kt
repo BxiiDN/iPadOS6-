@@ -54,6 +54,7 @@ import com.bxiidn.ipados6.ui.screens.CatalogScreen
 import com.bxiidn.ipados6.ui.screens.DashboardScreen
 import com.bxiidn.ipados6.ui.screens.DiagnosticsScreen
 import com.bxiidn.ipados6.ui.screens.DownloadsScreen
+import com.bxiidn.ipados6.ui.screens.EngineScreen
 import com.bxiidn.ipados6.ui.screens.GpuScreen
 import com.bxiidn.ipados6.ui.screens.HardwareScreen
 import com.bxiidn.ipados6.ui.screens.InstalledScreen
@@ -66,6 +67,7 @@ import com.bxiidn.ipados6.ui.theme.Type
 enum class Screen(val title: String, val glyph: ImageVector) {
     DASHBOARD("Dashboard", Glyphs.Dashboard),
     INSTALLED("Installed Systems", Glyphs.Installed),
+    ENGINE("Engine & Boot Log", Glyphs.Console),
     CATALOG("iPadOS Catalog", Glyphs.Catalog),
     DOWNLOADS("Download Manager", Glyphs.Download),
     HARDWARE("Hardware Compatibility", Glyphs.Chip),
@@ -106,6 +108,7 @@ fun AppRoot(graph: AppGraph) {
                         when (s) {
                             Screen.DASHBOARD -> DashboardScreen(graph, wide) { screen = it }
                             Screen.INSTALLED -> InstalledScreen(graph, wide)
+                            Screen.ENGINE -> EngineScreen(graph, wide)
                             Screen.CATALOG -> CatalogScreen(graph, wide) { screen = it }
                             Screen.DOWNLOADS -> DownloadsScreen(graph)
                             Screen.HARDWARE -> HardwareScreen(graph) { screen = it }

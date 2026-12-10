@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: "Publish a GitHub Release with this tag (for example v0.1.0-alpha). Empty: build only."
+        description: "Publish a GitHub Release with this tag (for example v0.2.0-native). Empty: build only."
         required: false
         default: ""
 
@@ -16,15 +16,89 @@ permissions:
   contents: write
 
 concurrency:
-  group: build-${{ github.ref }}
+  group: build-${{ github.ref }}-${{ github.event.inputs.release_tag }}
   cancel-in-progress: true
 
 jobs:
-  build:
+  # The hosted XNU engine: OneiOS's Rust xnuhost (MIT) for Android arm64 with the NDK, its GPU check, and the
+  # engine's test kernel image. Sources are pinned in engine/pins.env.
+  engine:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+
+      - name: Pins
+        run: grep -v '^#' engine/pins.env >> "$GITHUB_ENV"
+
+      - name: Engine sources (pinned commits)
+        run: |
+          fetch() { git init -q "$1"; git -C "$1" remote add origin "$2"; git -C "$1" fetch -q --depth 1 origin "$3"; git -C "$1" checkout -q FETCH_HEAD; }
+          fetch ext/OneiOS "$ONEIOS_REPO" "$ONEIOS_SHA"
+          fetch ext/OneiOS/external/virglrenderer "$VIRGL_REPO" "$VIRGL_SHA"
+          git -C ext/OneiOS log -1 --format='OneiOS %H %cd'
+          git -C ext/OneiOS/external/virglrenderer log -1 --format='virglrenderer %H %cd'
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,aarch64-unknown-none
+
+      - name: Android NDK ${{ env.NDK_VERSION }}
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$NDK_VERSION" > /dev/null
+          echo "NDK=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            ext/OneiOS/runtime -> target
+            ext/OneiOS/runtime/xnuhost/testkernel -> target
+
+      - name: Build the engine
+        run: bash engine/build.sh ext/OneiOS out/engine
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: engine
+          path: |
+            out/engine/jniLibs
+            out/engine/assets
+            out/engine/debug
+          if-no-files-found: error
+
+  # Integration test on a real arm64 Linux kernel (no emulation): selftest, the test kernel's boot, the restart loop.
+  engine-arm64:
+    needs: engine
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: engine
+          path: out/engine
+      - name: Engine checks on arm64
+        run: bash engine/check-arm64.sh out/engine
+
+  app:
+    needs: [engine, engine-arm64]
+    if: always() && needs.engine.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: engine
+          path: out/engine
+
+      - name: Put the engine into the app
+        run: |
+          mkdir -p app/src/main/jniLibs app/src/main/assets
+          cp -r out/engine/jniLibs/* app/src/main/jniLibs/
+          cp -r out/engine/assets/engine app/src/main/assets/
+          ls -l app/src/main/jniLibs/arm64-v8a app/src/main/assets/engine app/src/main/assets/engine/testimage
 
       - uses: actions/setup-java@v4
         with:
@@ -46,7 +120,7 @@ jobs:
           if [[ -n "$TAG" ]]; then
             echo "IPADOS6_VERSION_NAME=${TAG#v}" >> "$GITHUB_ENV"
           else
-            echo "IPADOS6_VERSION_NAME=0.1.0-alpha+${GITHUB_RUN_NUMBER}" >> "$GITHUB_ENV"
+            echo "IPADOS6_VERSION_NAME=0.2.0-dev+${GITHUB_RUN_NUMBER}" >> "$GITHUB_ENV"
           fi
           echo "IPADOS6_VERSION_CODE=$((100 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
 
@@ -70,35 +144,35 @@ jobs:
       - name: Build release APK
         run: gradle --no-daemon :app:assembleRelease
 
+      - name: Check the APK carries the engine
+        run: |
+          APK=app/build/outputs/apk/release/app-release.apk
+          unzip -l "$APK" | grep -E 'lib/arm64-v8a/lib(xnuhost|gpuctl|ipados6native)\.so|assets/engine/'
+          unzip -l "$APK" | grep -q 'lib/arm64-v8a/libxnuhost.so'
+          "$(ls -d "$ANDROID_HOME"/build-tools/* | tail -1)/apksigner" verify --print-certs "$APK" | head -3 || true
+
       - name: Collect APK
         run: |
-          mkdir -p out
-          cp app/build/outputs/apk/release/app-release.apk "out/iPadOS6-${IPADOS6_VERSION_NAME}-arm64-v8a.apk"
-          (cd out && sha256sum *.apk > SHA256SUMS.txt && cat SHA256SUMS.txt)
+          mkdir -p out/apk
+          cp app/build/outputs/apk/release/app-release.apk "out/apk/iPadOS6-${IPADOS6_VERSION_NAME}-arm64-v8a.apk"
+          (cd out/apk && sha256sum *.apk > SHA256SUMS.txt && cat SHA256SUMS.txt)
 
       - uses: actions/upload-artifact@v4
         with:
           name: iPadOS6-apk
-          path: out/
+          path: out/apk/
           if-no-files-found: error
 
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: test-reports
-          path: app/build/reports/tests/
-          if-no-files-found: ignore
-
       - name: Publish GitHub Release
-        if: env.RELEASE_TAG != ''
+        if: env.RELEASE_TAG != '' && needs.engine-arm64.result == 'success'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           NOTES="docs/release-notes/${RELEASE_TAG}.md"
           [ -f "$NOTES" ] || NOTES=CHANGELOG.md
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
-            gh release upload "$RELEASE_TAG" out/*.apk out/SHA256SUMS.txt --clobber
+            gh release upload "$RELEASE_TAG" out/apk/*.apk out/apk/SHA256SUMS.txt --clobber
           else
-            gh release create "$RELEASE_TAG" out/*.apk out/SHA256SUMS.txt --target "$GITHUB_SHA" \
+            gh release create "$RELEASE_TAG" out/apk/*.apk out/apk/SHA256SUMS.txt --target "$GITHUB_SHA" \
               --title "iPadOS6 ${RELEASE_TAG}" --notes-file "$NOTES" --prerelease
           fi

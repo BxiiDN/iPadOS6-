@@ -19,7 +19,7 @@ android {
         minSdk = 31
         targetSdk = 35
         versionCode = (System.getenv("IPADOS6_VERSION_CODE") ?: "1").toInt()
-        versionName = System.getenv("IPADOS6_VERSION_NAME") ?: "0.1.0-alpha"
+        versionName = System.getenv("IPADOS6_VERSION_NAME") ?: "0.2.0-dev"
         ndk { abiFilters += listOf("arm64-v8a") }
         externalNativeBuild {
             cmake { cppFlags += listOf("-std=c++17", "-Wall") }
@@ -64,6 +64,12 @@ android {
 
     packaging {
         resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
+        // The engine (libxnuhost.so, libgpuctl.so) are executables: they must be extracted to nativeLibraryDir.
+        jniLibs.useLegacyPackaging = true
+    }
+    androidResources {
+        // The test kernel image is read as a stream; keep it uncompressed for a fast copy.
+        noCompress += listOf("kc", "img")
     }
 
     testOptions {

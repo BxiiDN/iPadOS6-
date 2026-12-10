@@ -8,9 +8,9 @@
   "detail": "Tidak ditemukan profil iPadOS 26 untuk XNU hosted. ASoftware menjalankan iOS 26 lewat QEMU (dikecualikan oleh brief)."
  },
  "runtime": {
-  "name": "xnuhost (hosted XNU di atas kernel Linux Android)",
+  "name": "xnuhost OneiOS (Rust), dibundel di APK",
   "status": "UNTESTED",
-  "detail": "Belum dibundel. Sumber yang direncanakan: OneiOS runtime/xnuhost (MIT) dengan non-pac-emu dan renderer KGSL SVM."
+  "detail": "Engine ikut di APK sejak 0.2.0 dengan non-pac-emu dan drm2kgsl. Status mesinnya di tablet ini ada di Engine & Boot Log (uji mandiri, boot test kernel)."
  },
  "gpu": {
   "name": "metal2vulkan (QEMU vphone600 di referensi)",
@@ -24,8 +24,8 @@
  "installGb": 30,
  "dataDiskGb": 32,
  "blockers": [
+  "Belum ada kernel collection hosted (kernel.kc) untuk versi ini: seri patch hosted harus dibangun untuk identitas iPad lalu di-prelink dengan kernelcache IPSW.",
   "Belum ada profil kernel iPadOS 26.",
-  "Engine XNU hosted (xnuhost) belum dibundel di build ini.",
   "Snapdragon 870 (Kryo 585, ARMv8.2) tidak punya PAC; userland arm64e butuh emulasi non-PAC (ada di engine Rust OneiOS, belum diuji di SM8250).",
   "Kernel HyperOS pipa (msm 4.19) kemungkinan menolak host pointer memfd di KGSL; diukur oleh Diagnostics > GPU."
  ],

@@ -34,6 +34,8 @@ import android.view.Display
 import android.view.InputDevice
 import com.bxiidn.ipados6.BuildConfig
 import com.bxiidn.ipados6.core.Status
+import com.bxiidn.ipados6.core.engine.EngineInfo
+import com.bxiidn.ipados6.core.engine.EngineRun
 import com.bxiidn.ipados6.core.hw.HostReport
 import com.bxiidn.ipados6.core.runtime.GateCheck
 import kotlinx.coroutines.Dispatchers
@@ -69,6 +71,8 @@ data class DiagReport(
     val items: List<DiagItem>,
     val gate: List<GateCheck>,
     val raw: Map<String, String>,
+    /** The last lines of each engine run's log, so an exported report carries what the engine printed on this tablet. */
+    val engineLogs: Map<String, String> = emptyMap(),
 ) {
     fun toJson(): JSONObject {
         val o = JSONObject()
@@ -85,6 +89,7 @@ data class DiagReport(
             gate.forEach { a.put(JSONObject().put("id", it.id).put("title", it.title).put("status", it.status.name).put("detail", it.detail)) }
         })
         o.put("rawProbes", JSONObject().also { r -> raw.forEach { (k, v) -> r.put(k, runCatching { JSONObject(v) }.getOrElse { v }) } })
+        o.put("engineLogs", JSONObject(engineLogs as Map<*, *>))
         return o
     }
 
@@ -103,6 +108,11 @@ data class DiagReport(
         appendLine()
         appendLine("== Kesiapan runtime ==")
         gate.forEach { appendLine("[${it.status.name.padEnd(8)}] ${it.title}: ${it.detail}") }
+        engineLogs.forEach { (k, v) ->
+            appendLine()
+            appendLine("== Log engine: $k ==")
+            appendLine(v)
+        }
     }
 
     companion object {
@@ -113,13 +123,31 @@ data class DiagReport(
 /** Runs every hardware test the app can do without ADB or a computer. Nothing here changes the system. */
 class DiagnosticsRunner(private val context: Context, private val storageDir: File) {
 
-    suspend fun run(host: HostReport, gate: List<GateCheck>, keyTest: KeyTestResult): DiagReport = withContext(Dispatchers.IO) {
+    suspend fun run(
+        host: HostReport,
+        gate: List<GateCheck>,
+        keyTest: KeyTestResult,
+        engineRuns: Map<String, EngineRun> = emptyMap(),
+        engineInfo: EngineInfo? = null,
+    ): DiagReport = withContext(Dispatchers.IO) {
         val items = ArrayList<DiagItem>()
         val engineMissing = gate.firstOrNull { it.id == "engine" }?.blocks == true
-        val noEngine = if (engineMissing) "Engine hosted belum dibundel; jembatan iPadOS belum bisa diuji." else ""
+        val noEngine = if (engineMissing) "Engine hosted belum dibundel; jembatan iPadOS belum bisa diuji." else "Butuh sesi iPadOS (kernel collection iPad belum ada)."
 
         fun add(group: String, id: String, name: String, host: Status, bridge: Status = Status.UNTESTED, detail: String) {
             items += DiagItem(group, id, name, host, bridge, detail)
+        }
+
+        // ---- Engine (xnuhost, run in the app's sandbox on this kernel) ----
+        if (engineInfo != null) {
+            add("Engine", "engine", "xnuhost di APK", if (engineInfo.bundled) Status.VERIFIED else Status.FAILED, Status.UNTESTED,
+                if (engineInfo.bundled) "OneiOS ${engineInfo.oneios?.take(10)}, drm2kgsl ${if (engineInfo.drm2kgsl) "ada" else "tidak"}, NDK ${engineInfo.ndk}."
+                else "Tidak dibundel.")
+        }
+        for ((kind, name) in listOf("selftest" to "xnuhost --selftest (trap, PAC, memori)", "boot-test" to "Boot test kernel XNU hosted", "gpu" to "gpuctl: KGSL lewat drm2kgsl")) {
+            val r = engineRuns[kind]
+            if (r == null) add("Engine", kind, name, Status.UNTESTED, Status.UNTESTED, "Belum dijalankan.")
+            else add("Engine", kind, name, r.status, Status.UNTESTED, "${r.summary} (${r.millis} ms, exit ${r.exitCode})")
         }
 
         // ---- CPU ----
@@ -275,7 +303,7 @@ class DiagnosticsRunner(private val context: Context, private val storageDir: Fi
         for ((id, name) in listOf(
             "xnu-boot" to "Boot XNU", "launchd" to "launchd", "backboard" to "BackBoard", "springboard" to "SpringBoard",
             "metal-render" to "Rendering Metal", "gpu-accel" to "Akselerasi GPU Adreno", "persist" to "Penyimpanan persisten",
-            "crash-recovery" to "Pemulihan crash",
+            "crash-recovery" to "Pemulihan crash (sesi iPadOS)",
         )) {
             add("iPadOS", id, name, Status.UNTESTED, Status.UNTESTED,
                 if (bootBlock.isNotEmpty()) "Belum bisa diuji. Penghalang terukur: $bootBlock." else "Belum diuji.")
@@ -287,8 +315,12 @@ class DiagnosticsRunner(private val context: Context, private val storageDir: Fi
             "Build" to Build.DISPLAY,
             "SoC" to "${if (Build.VERSION.SDK_INT >= 31) Build.SOC_MANUFACTURER + " " + Build.SOC_MODEL else Build.HARDWARE}",
             "Kernel" to (host.kernel?.release ?: "?"),
+            "Engine" to (engineInfo?.let { if (it.bundled) "xnuhost OneiOS ${it.oneios?.take(10)}" else "tidak dibundel" } ?: "?"),
         )
-        DiagReport(System.currentTimeMillis(), device, items, gate, host.raw)
+        val logs = engineRuns.mapValues { (_, r) ->
+            runCatching { r.logFile.readLines().takeLast(200).joinToString("\n") }.getOrDefault("(log tidak ada)")
+        }
+        DiagReport(System.currentTimeMillis(), device, items, gate, host.raw, logs)
     }
 
     private fun multicoreBench(): String {

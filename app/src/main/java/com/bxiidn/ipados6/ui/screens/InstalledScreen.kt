@@ -31,6 +31,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.bxiidn.ipados6.AppGraph
 import com.bxiidn.ipados6.core.Status
 import com.bxiidn.ipados6.core.runtime.GateCheck
+import com.bxiidn.ipados6.core.runtime.RuntimeGate
 import com.bxiidn.ipados6.core.runtime.SessionState
 import com.bxiidn.ipados6.core.runtime.StartResult
 import com.bxiidn.ipados6.core.system.InstalledSystem
@@ -122,9 +123,16 @@ fun InstalledScreen(graph: AppGraph, wide: Boolean) {
                 graph, s, wide, refreshKey,
                 onStart = {
                     val checks = graph.gate(s)
-                    when (val r = graph.runtime.start(checks)) {
-                        is StartResult.Refused -> dialog = Dialog.Gate(s, r.checks)
-                        StartResult.Started -> toast(ctx, "Sesi dimulai.")
+                    if (!RuntimeGate.canStart(checks)) {
+                        dialog = Dialog.Gate(s, checks)
+                    } else {
+                        graph.scope.launch {
+                            when (val r = graph.startSystem(s)) {
+                                is StartResult.Refused -> dialog = Dialog.Gate(s, r.checks)
+                                StartResult.Started -> Unit
+                            }
+                        }
+                        toast(ctx, "Sesi dimulai. Log boot ada di Engine & Boot Log.")
                     }
                 },
                 onSnapshot = { dialog = Dialog.NewSnapshot(s) },
@@ -215,7 +223,8 @@ private fun SystemCard(
 ) {
     val p = LocalPalette.current
     val usage = remember(s, refreshKey) { graph.systems.usage(s.id) }
-    val session = graph.runtime.state
+    val engineBusy by graph.engine.running.collectAsStateWithLifecycle()
+    val session = if (engineBusy == "session") SessionState.RUNNING else graph.runtime.state
     val profile = remember(s.major) { graph.catalog.profile(s.major) }
 
     Panel(Modifier.fillMaxWidth()) {
@@ -229,9 +238,9 @@ private fun SystemCard(
         Spacer(Modifier.height(14.dp))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             ActionButton("Start iPadOS", onStart, Glyphs.Play, ButtonKind.Primary)
-            ActionButton("Shutdown", {}, Glyphs.Power, enabled = session == SessionState.RUNNING)
-            ActionButton("Restart", {}, Glyphs.Restart, enabled = session == SessionState.RUNNING)
-            ActionButton("Force stop", {}, Glyphs.Stop, ButtonKind.Danger, enabled = session != SessionState.STOPPED)
+            ActionButton("Shutdown", { graph.runtime.stop() }, Glyphs.Power, enabled = session == SessionState.RUNNING)
+            ActionButton("Restart", { graph.restartSystem(s) }, Glyphs.Restart, enabled = session == SessionState.RUNNING)
+            ActionButton("Force stop", { graph.engine.stop() }, Glyphs.Stop, ButtonKind.Danger, enabled = session != SessionState.STOPPED)
         }
         Text("Sesi: ${if (session == SessionState.STOPPED) "berhenti" else session.name.lowercase()}", style = Type.small, color = p.textFaint, modifier = Modifier.padding(top = 6.dp))
 

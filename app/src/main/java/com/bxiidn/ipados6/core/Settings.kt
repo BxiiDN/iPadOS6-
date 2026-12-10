@@ -17,6 +17,9 @@ data class AppSettings(
     val refreshHz: Int = 120,
     val renderScalePercent: Int = 100,
     val dynamicResolution: Boolean = true,
+    /** Crash recovery: start a session again after a kernel panic or an engine fault. */
+    val autoRestart: Boolean = true,
+    val maxRestarts: Int = 2,
 )
 
 /** App settings in SharedPreferences. Nothing leaves the device. */
@@ -34,6 +37,8 @@ class SettingsStore(context: Context) {
         refreshHz = prefs.getInt("refreshHz", 120),
         renderScalePercent = prefs.getInt("renderScalePercent", 100),
         dynamicResolution = prefs.getBoolean("dynamicResolution", true),
+        autoRestart = prefs.getBoolean("autoRestart", true),
+        maxRestarts = prefs.getInt("maxRestarts", 2),
     )
 
     fun update(f: (AppSettings) -> AppSettings) {
@@ -47,6 +52,8 @@ class SettingsStore(context: Context) {
             .putInt("refreshHz", n.refreshHz)
             .putInt("renderScalePercent", n.renderScalePercent)
             .putBoolean("dynamicResolution", n.dynamicResolution)
+            .putBoolean("autoRestart", n.autoRestart)
+            .putInt("maxRestarts", n.maxRestarts)
             .apply()
         flow.value = n
     }
