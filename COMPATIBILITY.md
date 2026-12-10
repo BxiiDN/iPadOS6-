@@ -40,7 +40,7 @@ Catatan: runner punya PAC. Jalur Pad 6 menulis ulang instruksi PAC ke ARMv8.0 da
 | Boot test kernel | VERIFIED | `TESTKERNEL: all passed` (vCPU, GIC, virtio-blk, task, JIT, cache) |
 | gpuctl Adreno 650 | VERIFIED | KGSL SVM (USE_CPU_MAP): perintah GPU dijalankan, buffer 96 MiB, 0 GPU fault, 0 async error; udmabuf, dma_heap dan VBO tidak ada di 4.19 |
 | vm.max_map_count | PARTIAL | tidak terbaca dan tidak bisa dinaikkan tanpa root; xnuhost menunda dan memangkas mapping tugas |
-| Profil host | PARTIAL | 0.3.0: "unknown phone"; 0.4.0 menambah baris `xiaomi-pad-6` (diuji di CI, belum di tablet) |
+| Profil host | VERIFIED | 0.4.0 di tablet: `device=xiaomi-pad-6` (cocok lewat ro.product.model 23043RP34C) |
 
 ## Kernel XNU hosted dan profil iPad (CI)
 
@@ -53,7 +53,8 @@ Catatan: runner punya PAC. Jalur Pad 6 menulis ulang instruksi PAC ke ARMv8.0 da
 | Prelink dengan langkah tablet (oneios-tool + kit) | VERIFIED (CI) | kernel.kc identik dengan kit, di x86-64 dan arm64 |
 | Dekripsi AEA (kunci dari layanan Apple) | VERIFIED (CI) | hasil sama dengan pin |
 | Image set dengan tweak iPad17,3 | VERIFIED (CI) | identitas iPad17,3 (j820ap) kelas iPad, 1800×2880 @2x 120 Hz; 27 job launchd dimatikan |
-| Semua langkah di atas di tablet | UNTESTED | tombol "Siapkan iPadOS (kernel + image set)" |
+| Prelink kernel.kc di Xiaomi Pad 6 | **VERIFIED** (tablet, 2026-12-10) | audit 2708 pasangan, 0 kegagalan; kernel.kc 98.648.064 byte, SHA-256 `1dc4698250599d48…` = kit |
+| Pemeriksaan komponen dan image set di tablet | FAILED di 0.4.0 → diperbaiki 0.4.1 | 0.4.0: oneios-tool (biner statis) tidak bisa me-resolve nama di Android (`Dns Failed`); 0.4.1 memberi alamat dan server DNS dari Android |
 
 ## Fungsi aplikasi (di Android)
 

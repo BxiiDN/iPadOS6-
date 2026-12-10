@@ -243,3 +243,154 @@ patch("runtime/xnuhost/src/input_script.rs", [
     ),
 ])
 print("iPadOS6 live input applied")
+
+# 5. Names on the tablet. oneios-tool is a static Android binary: bionic's static libc has no netd client, so
+#    getaddrinfo finds no address for any name there (the tablet's image fetch: "Dns Failed: ... No address associated
+#    with hostname" for 30 minutes, while the app itself downloaded the same IPSW). When getaddrinfo fails, the
+#    tool's resolver takes the addresses the app looked up through Android (ONEIOS_HOSTS "host=ip,ip;host=ip"), then
+#    asks the network's own DNS servers, which the app reads from Android (ONEIOS_DNS "ip,ip"), with a plain A query.
+DNS_FN = r'''
+/// iPadOS6: getaddrinfo, then the app's addresses (ONEIOS_HOSTS), then the network's DNS servers (ONEIOS_DNS).
+fn ipados6_lookup(netloc: &str) -> std::io::Result<Vec<SocketAddr>> {
+    let first = netloc.to_socket_addrs().map(|a| a.collect::<Vec<_>>());
+    if let Ok(v) = &first {
+        if !v.is_empty() {
+            return first;
+        }
+    }
+    match ipados6_fallback(netloc) {
+        Some(v) if !v.is_empty() => Ok(v),
+        _ => first.and_then(|_| Err(std::io::Error::other(format!("no address for {netloc}")))),
+    }
+}
+
+fn ipados6_fallback(netloc: &str) -> Option<Vec<SocketAddr>> {
+    let (host, port) = netloc.rsplit_once(':')?;
+    let port: u16 = port.parse().ok()?;
+    let host = host.trim_start_matches('[').trim_end_matches(']');
+    if let Ok(table) = std::env::var("ONEIOS_HOSTS") {
+        for entry in table.split(';') {
+            if let Some((name, ips)) = entry.split_once('=') {
+                if name.trim().eq_ignore_ascii_case(host) {
+                    let v: Vec<SocketAddr> = ips
+                        .split(',')
+                        .filter_map(|ip| ip.trim().parse::<std::net::IpAddr>().ok())
+                        .map(|ip| SocketAddr::new(ip, port))
+                        .collect();
+                    if !v.is_empty() {
+                        return Some(v);
+                    }
+                }
+            }
+        }
+    }
+    let servers = std::env::var("ONEIOS_DNS").ok()?;
+    for s in servers.split(',') {
+        let Ok(ip) = s.trim().parse::<std::net::IpAddr>() else { continue };
+        if let Some(v) = ipados6_dns_a(host, SocketAddr::new(ip, 53)) {
+            if !v.is_empty() {
+                return Some(v.into_iter().map(|ip| SocketAddr::new(ip, port)).collect());
+            }
+        }
+    }
+    None
+}
+
+/// One A query over UDP (RFC 1035), two tries of 3 s; the A records of the answer section (CNAMEs are passed over).
+fn ipados6_dns_a(host: &str, server: SocketAddr) -> Option<Vec<std::net::IpAddr>> {
+    let sock = std::net::UdpSocket::bind(if server.is_ipv6() { "[::]:0" } else { "0.0.0.0:0" }).ok()?;
+    sock.set_read_timeout(Some(Duration::from_secs(3))).ok()?;
+    let id: u16 = (std::process::id() as u16) ^ (Instant::now().elapsed().subsec_nanos() as u16) ^ 0x5a5a;
+    let mut q = Vec::with_capacity(64);
+    q.extend_from_slice(&id.to_be_bytes());
+    q.extend_from_slice(&[0x01, 0x00, 0, 1, 0, 0, 0, 0, 0, 0]);
+    for label in host.trim_end_matches('.').split('.') {
+        if label.is_empty() || label.len() > 63 {
+            return None;
+        }
+        q.push(label.len() as u8);
+        q.extend_from_slice(label.as_bytes());
+    }
+    q.extend_from_slice(&[0, 0, 1, 0, 1]);
+    let mut buf = [0u8; 1500];
+    for _ in 0..2 {
+        if sock.send_to(&q, server).is_err() {
+            return None;
+        }
+        let Ok((n, _)) = sock.recv_from(&mut buf) else { continue };
+        let r = &buf[..n];
+        if n < 12 || r[0..2] != id.to_be_bytes() {
+            continue;
+        }
+        return ipados6_dns_answers(r);
+    }
+    None
+}
+
+fn ipados6_dns_answers(r: &[u8]) -> Option<Vec<std::net::IpAddr>> {
+    fn skip_name(r: &[u8], mut i: usize) -> Option<usize> {
+        loop {
+            let l = *r.get(i)? as usize;
+            if l == 0 {
+                return Some(i + 1);
+            }
+            if l & 0xc0 == 0xc0 {
+                return Some(i + 2);
+            }
+            i += 1 + l;
+        }
+    }
+    let qd = u16::from_be_bytes([*r.get(4)?, *r.get(5)?]);
+    let an = u16::from_be_bytes([*r.get(6)?, *r.get(7)?]);
+    let mut i = 12;
+    for _ in 0..qd {
+        i = skip_name(r, i)? + 4;
+    }
+    let mut out = Vec::new();
+    for _ in 0..an {
+        i = skip_name(r, i)?;
+        let kind = u16::from_be_bytes([*r.get(i)?, *r.get(i + 1)?]);
+        let len = u16::from_be_bytes([*r.get(i + 8)?, *r.get(i + 9)?]) as usize;
+        let d = r.get(i + 10..i + 10 + len)?;
+        if kind == 1 && len == 4 {
+            out.push(std::net::IpAddr::from([d[0], d[1], d[2], d[3]]));
+        }
+        i += 10 + len;
+    }
+    Some(out)
+}
+
+#[cfg(test)]
+mod ipados6_dns_tests {
+    #[test]
+    fn answers_after_a_cname() {
+        // updates.example. CNAME cdn.example. ; cdn.example. A 17.253.1.2
+        let mut r = vec![0x12, 0x34, 0x81, 0x80, 0, 1, 0, 2, 0, 0, 0, 0];
+        r.extend_from_slice(b"\x07updates\x07example\x00\x00\x01\x00\x01");
+        r.extend_from_slice(&[0xc0, 12, 0, 5, 0, 1, 0, 0, 0, 60, 0, 6]);
+        r.extend_from_slice(b"\x03cdn\xc0\x14");
+        r.extend_from_slice(&[0xc0, 0x2d, 0, 1, 0, 1, 0, 0, 0, 60, 0, 4, 17, 253, 1, 2]);
+        assert_eq!(super::ipados6_dns_answers(&r), Some(vec![std::net::IpAddr::from([17, 253, 1, 2])]));
+    }
+
+    #[test]
+    fn hosts_table() {
+        // SAFETY (edition 2021: safe): a test's own variable
+        std::env::set_var("ONEIOS_HOSTS", "a.example=10.0.0.1;updates.cdn-apple.com=17.253.1.2,17.253.1.3");
+        let v = super::ipados6_fallback("updates.cdn-apple.com:443").unwrap();
+        assert_eq!(v.len(), 2);
+        assert_eq!(v[0].port(), 443);
+    }
+}
+'''
+patch("tools/oneios-tool/crates/oneios-image/src/transfer.rs", [
+    (
+        "        let mut addrs: Vec<SocketAddr> = netloc.to_socket_addrs()?.collect();\n",
+        "        let mut addrs: Vec<SocketAddr> = ipados6_lookup(netloc)?; // iPadOS6: names without netd\n",
+    ),
+    (
+        "const CONNECT_FAILED: &str = \"connect to\";\n",
+        "const CONNECT_FAILED: &str = \"connect to\";\n" + DNS_FN,
+    ),
+])
+print("iPadOS6 DNS fallback applied")

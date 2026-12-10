@@ -143,7 +143,8 @@ class Engine(private val context: Context, private val crashes: CrashStore) {
     }
 
     /** One oneios-tool step (decode, prelink...): VERIFIED when it exits 0. */
-    suspend fun tool(kind: String, args: List<String>, timeoutSec: Long, env: Map<String, String> = emptyMap()): EngineRun = run(kind, oneiosTool, args, timeoutSec, env) { lines, code ->
+    suspend fun tool(kind: String, args: List<String>, timeoutSec: Long, env: Map<String, String> = emptyMap()): EngineRun =
+        run(kind, oneiosTool, args, timeoutSec, withContext(Dispatchers.IO) { NetEnv.of(context) } + env) { lines, code ->
         if (code == 0) Status.VERIFIED to (lines.lastOrNull { it.isNotBlank() } ?: "selesai")
         else Status.FAILED to (lines.lastOrNull { it.contains("FAIL") || it.contains("error", true) } ?: lines.lastOrNull { it.isNotBlank() } ?: describeExit(code))
     }

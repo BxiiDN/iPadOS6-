@@ -66,7 +66,7 @@ object RuntimeGate {
             GateCheck(
                 "kernel-collection", "Kernel collection hosted (kernel.kc)",
                 if (i.kernelCollection) Status.VERIFIED else Status.FAILED,
-                if (i.kernelCollection) "imageset/kernel.kc ada untuk sistem ini."
+                if (i.kernelCollection) "kernel.kc sudah dibuat untuk sistem ini (prelink di tablet)."
                 else if (i.system == null) "Pasang firmware dulu; kernel.kc dibuat di tablet dari kit kernel rilis dan kernelcache firmware."
                 else "Belum dibuat untuk ${i.system.board.ifEmpty { "board ini" }}: Installed Systems > Siapkan kernel (prelink).",
             )

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.1-native — 2026-12-10
+
+- **Perbaikan: oneios-tool bisa me-resolve nama di tablet.** Di 0.4.0, "Buat image set" menunggu 30 menit lalu gagal (`Dns Failed: ... No address associated with hostname`): oneios-tool adalah biner statis, dan libc statis Android tidak punya klien netd. Sekarang aplikasi memberi alamat host Apple yang di-resolve Android dan server DNS jaringan aktif. Resolver oneios-tool memakai keduanya bila getaddrinfo gagal (query A lewat UDP; diuji dengan unit test).
+- Laporan Xiaomi Pad 6 (0.4.0): prelink kernel.kc di tablet **berhasil** (audit 0 kegagalan, SHA-256 sama dengan kit), dan profil host `xiaomi-pad-6` dikenali.
+
 ## 0.4.0-native — 2026-12-10
 
 Alpha eksperimental. iPadOS 27.0.1 iPad17,3 asli **boot sampai launchd, backboardd, SpringBoard dan frame pertama di runner arm64 GitHub Actions** (CPU dengan PAC, dan juga lewat jalur tanpa PAC yang dipakai Xiaomi Pad 6). **Belum di-boot di Xiaomi Pad 6 fisik.**
