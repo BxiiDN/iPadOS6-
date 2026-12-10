@@ -2,41 +2,58 @@
 
 Status: **VERIFIED** diukur berfungsi · **PARTIAL** berfungsi dengan batasan · **UNTESTED** belum diukur · **FAILED** diukur dan gagal.
 
-Belum ada laporan dari Xiaomi Pad 6 fisik untuk build ini. Semua kolom di bawah UNTESTED sampai laporan Diagnostics (Export JSON) dari tablet masuk. Aplikasi mengisi matriks yang sama di halaman Hardware Compatibility secara langsung.
+Bukti terakhir: Diagnostics Xiaomi Pad 6 (0.3.0-native, 2026-12-10) dan boot iPadOS di runner arm64 GitHub Actions (0.4.0-native, 2026-12-10). **iPadOS belum di-boot di Xiaomi Pad 6 fisik.** Aplikasi mengisi matriks yang sama di halaman Hardware Compatibility secara langsung.
 
 ## Versi iPadOS
 
-| Versi | Profil kernel hosted | Runtime | GPU | Status |
+| Versi | Kernel hosted | Image set | Boot | GPU |
 |---|---|---|---|---|
-| iPadOS 27.x | Referensi UniXNU/Droid-VM 27.0.1 (j820ap); belum ada seri hosted untuk iPad | xnuhost dibundel, belum diuji di tablet | metal2vulkan-rt + Turnip (belum dibangun untuk a650) | UNTESTED |
-| iPadOS 26.x | tidak ada | xnuhost dibundel | tidak ada | UNTESTED |
-| iPadOS 18.x | tidak ada | xnuhost dibundel | tidak ada | UNTESTED |
-| iPadOS 17.x | tidak ada (UniXNU-pipa memakai boot langsung, dikecualikan) | xnuhost dibundel | tidak ada | UNTESTED |
-| iPadOS 16.x | tidak ada | xnuhost dibundel | tidak ada | UNTESTED |
+| iPadOS 27.0.1 (24A446) iPad17,3 / j820ap | VERIFIED (CI): dibangun, di-prelink, audit 0 kegagalan | VERIFIED (CI, dua runner): 21 berkas, 16,86 GB, diverifikasi oneios-tool | **PARTIAL**: runner arm64 sampai SpringBoard dan frame pertama (lihat di bawah); Xiaomi Pad 6 UNTESTED | komposisi CPU (plug-in Metal iPad belum dibangun) |
+| iPadOS 26.x, 18.x, 17.x, 16.x | tidak ada | tidak ada | UNTESTED | tidak ada |
 
-Akselerasi GPU: **tidak ada versi yang punya akselerasi GPU di build ini.**
+## Boot iPadOS 27.0.1 iPad17,3 di runner arm64 (Linux, 4 vCPU, RAM guest 4 GiB, tanpa layar)
 
-## Engine (xnuhost OneiOS)
+`ipad-image.yml`; image set dibuat dengan langkah yang sama dengan tablet; xnuhost = biner statis Android yang sama dengan di APK.
 
-| Uji | GitHub arm64 runner (Linux, CPU dengan PAC) | Xiaomi Pad 6 |
+| Tahap | `non-pac-emu=auto` (PAC asli runner) | Jalur Pad 6: `non-pac-emu=1` + userland tanpa PAC (`oneios-user-pac=0`) |
 |---|---|---|
-| `xnuhost --selftest` | VERIFIED (2026-12-10: "this host can run xnuhost") | UNTESTED |
-| Boot test kernel (3 vCPU, 256 MiB) | VERIFIED (`TESTKERNEL: all passed`) | UNTESTED |
-| Restart di tempat (9 start, exit 3) | VERIFIED | UNTESTED |
-| `gpuctl` (KGSL lewat drm2kgsl) | tidak berlaku (tidak ada Adreno) | UNTESTED |
-| Emulasi non-PAC | tidak terpakai (runner punya PAC) | UNTESTED |
+| Kernel XNU iPad | VERIFIED | VERIFIED |
+| Root filesystem (OS, SystemOS, App cryptex) | VERIFIED | VERIFIED |
+| Volume Data (newfs_apfs dari iPadOS, seed) | VERIFIED | VERIFIED |
+| launchd | VERIFIED | VERIFIED |
+| backboardd (membuka framebuffer) | VERIFIED | VERIFIED |
+| SpringBoard | VERIFIED (pid 32) | VERIFIED (pid 32) |
+| Frame pertama berisi konten | VERIFIED (±70 s setelah kernel) | VERIFIED (±90 s setelah kernel) |
+| Stabil tanpa panic | 90 s diuji | 600 s diuji |
+| Setup Assistant | UNTESTED (tidak terlihat di log) | UNTESTED |
+| Home Screen terlihat | UNTESTED (runner tanpa layar) | UNTESTED |
+| Rendering Metal di GPU | FAILED: tidak ada plug-in Metal untuk iPad; poster wallpaper (Kaleidoscope, Aegir) crash, komposisi CPU | sama |
+| Data persisten setelah restart | UNTESTED | UNTESTED |
 
-## Kernel XNU hosted dan profil iPad (CI, 2026-12-10)
+Catatan: runner punya PAC. Jalur Pad 6 menulis ulang instruksi PAC ke ARMv8.0 dan menjalankan userland tanpa tanda tangan pointer, seperti di Pad 6 (alamat user 39 bit, tanpa kunci PAC). Kecepatan, kernel 4.19, KGSL SVM, layar, sentuh dan memori 8 GB **belum diuji di tablet**.
+
+## Engine (xnuhost OneiOS) di Xiaomi Pad 6 (laporan Diagnostics 2026-12-10)
+
+| Uji | Status | Bukti |
+|---|---|---|
+| `xnuhost --selftest` | VERIFIED | "this host can run xnuhost"; seccomp trapping ya; memfd executable ya; PAC tidak ada → emulasi SIGILL aktif |
+| Boot test kernel | VERIFIED | `TESTKERNEL: all passed` (vCPU, GIC, virtio-blk, task, JIT, cache) |
+| gpuctl Adreno 650 | VERIFIED | KGSL SVM (USE_CPU_MAP): perintah GPU dijalankan, buffer 96 MiB, 0 GPU fault, 0 async error; udmabuf, dma_heap dan VBO tidak ada di 4.19 |
+| vm.max_map_count | PARTIAL | tidak terbaca dan tidak bisa dinaikkan tanpa root; xnuhost menunda dan memangkas mapping tugas |
+| Profil host | PARTIAL | 0.3.0: "unknown phone"; 0.4.0 menambah baris `xiaomi-pad-6` (diuji di CI, belum di tablet) |
+
+## Kernel XNU hosted dan profil iPad (CI)
 
 | Langkah | Status | Bukti |
 |---|---|---|
-| Build kernel hosted OneiOS (xnu-12377.121.6, profil OS 24A446) di GitHub Actions, clang 23, corecrypto asli saja | VERIFIED (build) | `kernel.yml`: build id `xnu-12377.121.6-ios-27.0.1-24A446-5414182e07b4`, arm64e, 25.145.096 byte, SHA-256 `f40081772db11c4f…`, 454 s; "no symbol of the source corecrypto archive in the kernel" |
-| Profil image iPadOS 27.0.1 iPad17,3 / j820ap dari IPSW Apple (HTTP Range) | VERIFIED (data) | `profiles/ipados-27.0.1-24A446-iPad17,3.draft.toml`: chip 0x8142, board 12, kernelcache.release.ipad17, DeviceTree.j820ap |
-| Input board iPad (class, AES, GPU, HID, net, display) untuk kernelcache.release.ipad17 | VERIFIED (build) | `ipad-kernel.yml`: port 194.896/194.906 fungsi; 11 class, HID, net dibaca ulang; display 379 slot dari fixture iPad Droid-VM |
-| Prelink `kernel.kc` dengan kernelcache iPad (audit known-good pairs) | VERIFIED (CI) | audit: 2708 berpasangan, 82 fungsi di stub, 8 data tanpa pasangan, **0 kegagalan**; slide collection 0x1f000000000 sesuai; kernel.kc dari kit rilis v0.3.0-native SHA-256 `1dc4698250599d48e7c8eaebbeef3dc480b637add507b28b91278e90c064eddf` (build kernel belum reproducible antar-run; tablet membandingkan dengan nilai di kit.json kit yang sama) |
-| Prelink di tablet dari kit | UNTESTED | tombol "Siapkan kernel"; hasil dibandingkan dengan SHA-256 CI |
-| Dekripsi AEA image OS dan SystemOS | UNTESTED | oneios-tool dibundel; tombol "Dekripsi image AEA" di tablet |
-| Boot iPadOS di Xiaomi Pad 6 | UNTESTED | belum ada kernel.kc iPad |
+| Build kernel hosted OneiOS (xnu-12377.121.6, profil OS 24A446), corecrypto asli saja | VERIFIED (build) | `kernel.yml`, `ipad-kernel.yml` |
+| Profil image iPadOS 27.0.1 iPad17,3 | VERIFIED | `profiles/ipados-27.0.1-iPad17,3.toml`: anggota IPSW, CRC-32, digest BuildManifest; sha256 dan plain_sha256 image OS (`8a12cdad…`) dan SystemOS (`d5b4873d…`) dari dua runner |
+| Input board iPad (class, AES, GPU, HID, net, display) | VERIFIED (build) | port 194.896/194.906 fungsi; display dari fixture iPad Droid-VM |
+| Prelink `kernel.kc` | VERIFIED (CI) | audit 2708 pasangan, 0 kegagalan; kit rilis v0.3.0-native: `1dc4698250599d48…` |
+| Prelink dengan langkah tablet (oneios-tool + kit) | VERIFIED (CI) | kernel.kc identik dengan kit, di x86-64 dan arm64 |
+| Dekripsi AEA (kunci dari layanan Apple) | VERIFIED (CI) | hasil sama dengan pin |
+| Image set dengan tweak iPad17,3 | VERIFIED (CI) | identitas iPad17,3 (j820ap) kelas iPad, 1800×2880 @2x 120 Hz; 27 job launchd dimatikan |
+| Semua langkah di atas di tablet | UNTESTED | tombol "Siapkan iPadOS (kernel + image set)" |
 
 ## Fungsi aplikasi (di Android)
 
@@ -47,15 +64,32 @@ Akselerasi GPU: **tidak ada versi yang punya akselerasi GPU di build ini.**
 | BuildManifest dan pemilihan komponen | Unit test | |
 | Unduhan resumable + verifikasi hash | UNTESTED | |
 | Instalasi per versi, disk sparse, snapshot, ekspor/impor | Unit test (salin sparse, ekspor/impor) | Alur UI UNTESTED |
-| Gerbang runtime | Unit test | Kasus mirip pipa: engine FAILED, KGSL memfd FAILED, PAC PARTIAL |
+| Gerbang runtime | Unit test | Data Pad 6 asli: memfd ditolak hanya dicatat; dengan engine, kernel, image set dan GPU SVM tidak ada yang menghalangi |
+| Layar sesi (shm → SurfaceView) dan input live (sentuh, pena, mouse, volume) | Dikompilasi | UNTESTED di tablet |
 | Probe native (HWCAP, KGSL, Vulkan) | Dikompilasi | Hasil di tablet UNTESTED |
 
 ## Komponen perangkat keras (jembatan ke iPadOS)
 
-CPU, multicore, GPU/Metal, RAM, penyimpanan, sentuh dan gestur, Wi-Fi, Bluetooth, speaker, mikrofon, kamera, sensor rotasi/accelerometer/gyroscope, kecerahan, tombol volume dan daya, baterai, pengisian, USB, keyboard, mouse/trackpad, Xiaomi Smart Pen, clipboard, transfer file, orientasi, sleep/wake, suhu, notifikasi: **UNTESTED** (butuh engine). Sisi Android diukur oleh Diagnostics.
+Diuji dari dalam iPadOS di Xiaomi Pad 6: **belum ada** (butuh boot di tablet). Status jalurnya di 0.4.0:
+
+| Komponen | Jalur | Status |
+|---|---|---|
+| CPU, multicore | xnuhost vCPU, `--cpus 6` | runner: VERIFIED; tablet UNTESTED |
+| Layar 1800×2880 @2x (2880×1800 saat diputar) | display shm → SurfaceView | UNTESTED di tablet |
+| Sentuh, multitouch | MotionEvent → FIFO → virtio-input | UNTESTED |
+| Xiaomi Smart Pen | MotionEvent stylus → perangkat pena guest | UNTESTED |
+| Mouse | sebagai sentuh | UNTESTED |
+| Keyboard eksternal | belum ada jalur (filter layar sentuh hanya meneruskan tombol samping) | FAILED (belum diimplementasikan) |
+| Tombol volume | `ev 1 115/114` | UNTESTED |
+| Tombol daya | tidak bisa ditangkap aplikasi | FAILED (Android tidak meneruskannya) |
+| Rotasi / accelerometer / gyroscope | bridge sensor xnuhost butuh HAL (root); jalur dari aplikasi belum ada | UNTESTED (kemungkinan tidak jalan tanpa root) |
+| Wi-Fi, Bluetooth, kamera, speaker, mikrofon, baterai, kecerahan | bridge Treble xnuhost; tanpa root kemungkinan ditolak SELinux | UNTESTED |
+| GPU / Metal | KGSL SVM siap di host; plug-in Metal iPad belum ada | FAILED (komposisi CPU) |
+
+Sisi Android diukur oleh Diagnostics.
 
 ## Fitur iPadOS
 
-SpringBoard, Settings, Control Center, Safari, Files, Photos, App Library, Widgets, Dock, Multitasking, Split View, Slide Over, Stage Manager: **UNTESTED**.
+SpringBoard: berjalan di runner (lihat atas). Settings, Control Center, Safari, Files, Photos, App Library, Widgets, Dock, Multitasking, Split View, Slide Over, Stage Manager: **UNTESTED**.
 
 Apple Account, App Store, iCloud, FaceTime, iMessage, AirDrop: **tidak didukung**. Butuh atestasi perangkat keras Apple; aplikasi ini tidak memalsukan identitas atau autentikasi.

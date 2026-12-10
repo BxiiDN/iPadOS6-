@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.4.0-native — 2026-12-10
+
+Alpha eksperimental. iPadOS 27.0.1 iPad17,3 asli **boot sampai launchd, backboardd, SpringBoard dan frame pertama di runner arm64 GitHub Actions** (CPU dengan PAC, dan juga lewat jalur tanpa PAC yang dipakai Xiaomi Pad 6). **Belum di-boot di Xiaomi Pad 6 fisik.**
+
+- **Image set iPadOS di tablet**: tombol "Siapkan iPadOS (kernel + image set)". oneios-tool memeriksa setiap komponen terhadap IPSW Apple, mengambil yang kurang (root hash volume), mendekripsi image AEA, menyalin /private/var dengan pembaca APFS-nya sendiri, menjalankan tweak dengan profil perangkat iPad17,3, membuat seed Data, menulis manifest dan memverifikasi semuanya. identity.adt (DeviceTree j820ap) memberi iPadOS identitas iPad-nya sendiri.
+- **Profil image iPad dipatok**: sha256 dan plain_sha256 image OS dan SystemOS dari dua fetch dan dua dekripsi di dua runner.
+- **Profil perangkat iPad17,3 untuk oneios-tool** (iPad, J820, 1800×2880 @2x, 120 Hz) dan **baris host Xiaomi Pad 6** di xnuhost (23043RP34C, pipa, kona, SM8250): renderer KGSL SVM, setelan RAM untuk 8 GB, hanya mode hosted (tanpa root).
+- **Prelink di tablet sama dengan CI**: oneios-tool di APK kini memakai daftar kext iPad yang sama dengan kit; di CI, jalur prelink tablet menghasilkan kernel.kc yang identik byte demi byte dengan kit (`1dc46982…`).
+- **Layar sesi**: klien protokol tampilan shm xnuhost (JNI) menggambar frame iPadOS ke SurfaceView layar penuh.
+- **Input tanpa root**: sentuh, multitouch, Xiaomi Smart Pen (tekanan, hover, tombol), mouse dan tombol volume dikirim dari tampilan aplikasi lewat FIFO ke xnuhost (langkah `follow` baru pada skrip input xnuhost).
+- **CPU tanpa PAC**: sesi memakai `non-pac-emu=1` di CPU tanpa PAC (dengan `auto`, xnuhost menolak kernel arm64e di sana).
+- **Pemeriksaan GPU**: hasil gpuctl KGSL SVM yang menentukan; penolakan memfd oleh kernel 4.19 hanya dicatat, tidak lagi menghalangi.
+- Data besar dan folder sesi pindah ke penyimpanan internal aplikasi (hard link, unix socket dan FIFO bekerja di sana); instalasi lama di penyimpanan eksternal tetap dipakai.
+- Foreground service menjaga sesi, image build, prelink dan dekripsi saat aplikasi di latar belakang.
+
 ## 0.3.0-native — 2026-12-10
 
 Alpha eksperimental. **iPadOS belum boot**: image set (os.img, systemos.img, seed data) belum dibuat di tablet, dan engine belum diuji di Xiaomi Pad 6.
