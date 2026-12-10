@@ -39,34 +39,35 @@ echo "xnuhost: $X ($(file -b "$X" | cut -c1-80))" | tee "$OUT/xnuhost.txt"
 sudo sysctl -w vm.max_map_count=1048576 >/dev/null || true
 sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 >/dev/null 2>&1 || true
 
-echo "== boot ($BOOT_SECONDS s at most)"
-mkdir -p "$W/data" "$W/session"
-LOG=$OUT/boot.log
-"$X" --mode bench --image "$SET" --data "$W/data" --session "$W/session" --cpus 4 --ram 4G \
-  --display none --no-input --set host-device=none --set non-pac-emu=1 --set ram-giveback=1 > "$LOG" 2>&1 &
-PID=$!
-t=0
-reached=""
-while kill -0 $PID 2>/dev/null && [ $t -lt "$BOOT_SECONDS" ]; do
-  sleep 15; t=$((t + 15))
-  if grep -qiE "first frame|SpringBoard.*(ready|finished|first)" "$LOG"; then reached="springboard"; sleep 60; break; fi
-  if grep -qE "guest +panic\(|xnuhost I guest panic|xnuhost I stopping" "$LOG"; then reached="panic"; sleep 5; break; fi
-done
-if kill -0 $PID 2>/dev/null; then
-  kill -TERM "$(cat "$W/session/xnuhost.pid" 2>/dev/null || echo $PID)" 2>/dev/null; sleep 10; kill -KILL $PID 2>/dev/null
-fi
-wait $PID 2>/dev/null
-echo "stopped after ${t}s (${reached:-time})" | tee "$OUT/result.txt"
-
-python3 - "$LOG" "$OUT/stages.txt" <<'PY'
+# boot MODE: one boot with non-pac-emu=MODE (auto: this runner's own PAC; 1: the Pad 6's path, PAC rewritten to
+# ARMv8.0), from a fresh Data store, logged to OUT/boot-MODE.log; the stages found go to OUT/stages-MODE.txt.
+boot() {
+  local mode=$1 limit=$2
+  echo "== boot non-pac-emu=$mode ($limit s at most)"
+  rm -rf "$W/data" "$W/session"; mkdir -p "$W/data" "$W/session"
+  local LOG=$OUT/boot-$mode.log
+  "$X" --mode bench --image "$SET" --data "$W/data" --session "$W/session" --cpus 4 --ram 4G \
+    --display none --no-input --set host-device=none --set non-pac-emu=$mode --set ram-giveback=1 > "$LOG" 2>&1 &
+  local PID=$! t=0 reached=""
+  while kill -0 $PID 2>/dev/null && [ $t -lt "$limit" ]; do
+    sleep 15; t=$((t + 15))
+    if grep -qiE "first frame|SpringBoard.*(ready|finished|first)" "$LOG"; then reached="springboard"; sleep 90; break; fi
+    if grep -qE "guest +panic\(|xnuhost I guest panic|xnuhost I stopping" "$LOG"; then reached="panic"; sleep 5; break; fi
+  done
+  if kill -0 $PID 2>/dev/null; then
+    kill -TERM "$(cat "$W/session/xnuhost.pid" 2>/dev/null || echo $PID)" 2>/dev/null; sleep 10; kill -KILL $PID 2>/dev/null
+  fi
+  wait $PID 2>/dev/null
+  echo "non-pac-emu=$mode: stopped after ${t}s (${reached:-time})" | tee -a "$OUT/result.txt"
+  python3 - "$LOG" "$OUT/stages-$mode.txt" <<'PY'
 import re, sys
 log = open(sys.argv[1], errors="replace").read().splitlines()
 stages = [
-    ("kernel", r"guest .*(Darwin Kernel Version|xnu-12377)"),
+    ("kernel", r"guest .*Darwin Kernel Version"),
     ("non-pac-emu", r"non-pac-emu: on"),
-    ("root filesystem", r"(root (device|volume)|mounted root|OneiOS root|rootvp)"),
     ("Data volume", r"OneiOS Data"),
-    ("launchd", r"launchd"),
+    ("Data seed", r"(seed|\.oneios-seed)"),
+    ("launchd", r"launchd\[1\]|launchd: |exec.*launchd"),
     ("backboardd", r"backboardd"),
     ("SpringBoard", r"SpringBoard"),
     ("Setup Assistant", r"(Setup|Purple)Buddy"),
@@ -76,9 +77,13 @@ stages = [
 out = []
 for name, rx in stages:
     hit = next(((i, l) for i, l in enumerate(log) if re.search(rx, l)), None)
-    out.append(f"{name:16} {'line %d: %s' % (hit[0] + 1, hit[1][:200]) if hit else '-'}")
+    out.append(f"{name:16} {'line %d: %s' % (hit[0] + 1, hit[1][:220]) if hit else '-'}")
 open(sys.argv[2], "w").write("\n".join(out) + "\n")
 print("\n".join(out))
 PY
-tail -60 "$LOG"
+  echo "-- the guest's last lines (non-pac-emu=$mode)"
+  grep -E "guest|xnuhost E|tasks: pid" "$LOG" | grep -vE "oneios-(wired|mem|pressure)" | tail -150 | cut -c1-300
+}
+boot auto $((BOOT_SECONDS / 2))
+boot 1 $((BOOT_SECONDS / 2))
 rm -rf "${W:?}"/* 2>/dev/null || true
