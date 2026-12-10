@@ -41,9 +41,21 @@ jobs:
           sudo apt-get install -y -qq --no-install-recommends libdispatch-dev > /dev/null 2>&1 \
             || sudo apt-get install -y -qq --no-install-recommends swiftlang > /dev/null
           lsb_release -ds
+          # OneiOS builds this kernel with clang 23 (docs/building.md); the runner's clang 21 rejects a header
+          # (sys/ucred.h: statement expression at file scope). LLVM's own packages, put first on PATH as clang.
+          wget -q https://apt.llvm.org/llvm.sh && chmod +x llvm.sh
+          sudo ./llvm.sh 23 > /dev/null 2>&1 || sudo ./llvm.sh 22 > /dev/null 2>&1 || true
+          V=$(ls /usr/bin/clang-2[2-9] 2>/dev/null | sort -V | tail -1 | sed 's/.*clang-//')
+          if [ -n "$V" ]; then
+            mkdir -p "$HOME/llvm-bin"
+            for t in clang clang++ ld.lld lld llvm-ar llvm-nm llvm-objdump llvm-objcopy llvm-strip llvm-readelf llvm-ranlib llvm-otool llvm-lipo llvm-dsymutil dsymutil; do
+              [ -e "/usr/bin/$t-$V" ] && ln -sf "/usr/bin/$t-$V" "$HOME/llvm-bin/$t"
+            done
+            echo "$HOME/llvm-bin" >> "$GITHUB_PATH"
+          fi
           # bubblewrap needs unprivileged user namespaces, which Ubuntu 24.04's AppArmor restricts by default.
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
-          clang --version | head -1
+          PATH="$HOME/llvm-bin:$PATH" clang --version | head -1
       - uses: dtolnay/rust-toolchain@stable
       - name: Build the hosted kernel
         run: bash kernel/build-hosted-ci.sh ext/OneiOS out/kernel "${{ github.event.inputs.os_profile || 'ios-27.0.1-24A446' }}"
