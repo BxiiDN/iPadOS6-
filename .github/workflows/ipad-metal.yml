@@ -88,6 +88,9 @@ jobs:
           # llvm-as for the Metal RT fixtures: Homebrew's LLVM is keg-only; at the end of PATH, after Xcode's tools
           export PATH="$PATH:$(brew --prefix llvm)/bin"
           command -v llvm-as
+          # metal2vulkan-rt's own toolchain (its rust-toolchain.toml at OneiOS's RT pin 89fb42079) with rust-src: the iOS
+          # bridge builds std for arm64e-apple-ios (-Z build-std)
+          rustup toolchain install nightly-2026-11-03 --profile minimal --component rust-src 2>&1 | tail -2
           cd ext/OneiOS
           "$ONEIOS_TOOL" build guest metal --build 24A446 --out "$PWD/out/metal-ipad" 2>&1 | tee "$RUNNER_TEMP/metal.log" | grep -vE '^\[[0-9]+/[0-9]+\]' | tail -120
           test "${PIPESTATUS[0]}" = 0
