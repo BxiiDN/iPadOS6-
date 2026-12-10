@@ -38,7 +38,7 @@ jobs:
           for t in python3 meson ninja cmake pkg-config bison flex rustc cargo brew; do printf '%s: ' $t; command -v $t || echo missing; done
       - name: Build tools
         run: |
-          brew install meson ninja bison flex pkg-config llvm glslang 2>&1 | tail -3 || true
+          brew install meson ninja bison flex pkg-config llvm glslang shaderc spirv-tools 2>&1 | tail -3 || true
           echo "$(brew --prefix bison)/bin" >> "$GITHUB_PATH"
           echo "$(brew --prefix flex)/bin" >> "$GITHUB_PATH"
           python3 -m pip install --break-system-packages --user mako packaging pyyaml 2>&1 | tail -1 || python3 -m pip install --user mako packaging pyyaml
