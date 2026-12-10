@@ -1,0 +1,52 @@
+name: Hosted XNU kernel (research)
+
+# Builds the hosted XNU kernel the engine boots. Research build: the iPad (j820ap) board inputs are not done yet, so the
+# result is the iPhone-identity hosted kernel of build 24A446, kept as an artifact (never put into the APK).
+on:
+  workflow_dispatch:
+    inputs:
+      os_profile:
+        description: "OneiOS OS profile"
+        required: false
+        default: "ios-27.0.1-24A446"
+  push:
+    branches: [main]
+    paths: ["kernel/**", "engine/pins.env", ".github/workflows/kernel.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  kernel:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: Pins
+        run: grep -v '^#' engine/pins.env >> "$GITHUB_ENV"
+      - name: OneiOS (pinned)
+        run: |
+          git init -q ext/OneiOS
+          git -C ext/OneiOS remote add origin "$ONEIOS_REPO"
+          git -C ext/OneiOS fetch -q --depth 1 origin "$ONEIOS_SHA"
+          git -C ext/OneiOS checkout -q FETCH_HEAD
+      - name: Host packages
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends clang lld llvm git make cmake ninja-build python3 flex bison m4 \
+            autoconf automake libtool pkg-config bubblewrap libncurses-dev libdispatch-dev libblocksruntime-dev libbsd-dev \
+            uuid-dev libssl-dev zlib1g-dev libxml2-dev > /dev/null
+          # bubblewrap needs unprivileged user namespaces, which Ubuntu 24.04's AppArmor restricts by default.
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+          clang --version | head -1
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build the hosted kernel
+        run: bash kernel/build-hosted-ci.sh ext/OneiOS out/kernel "${{ github.event.inputs.os_profile || 'ios-27.0.1-24A446' }}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: hosted-kernel
+          path: |
+            out/kernel
+            ext/OneiOS/logs
+          if-no-files-found: ignore
