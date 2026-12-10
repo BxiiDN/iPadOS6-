@@ -46,7 +46,9 @@ jobs:
           SUMS: ${{ github.event.inputs.checksums }}
         run: |
           set -euo pipefail
-          cd art
+          # upload-artifact keeps paths below the common parent of everything it uploaded: find the files' folder
+          d=$(dirname "$(find art -type f -name "${FILES%% *}" | head -1)")
+          test -d "$d"; cd "$d"
           ls -la
           if [ -n "$SUMS" ]; then sha256sum -c "$SUMS"; fi
           for f in $FILES; do test -f "$f"; done
