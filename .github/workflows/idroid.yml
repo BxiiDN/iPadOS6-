@@ -1,0 +1,40 @@
+name: iDroid build check (GPL-3.0, research)
+
+# Builds iDroid's ikernel (NDK) and fwprep (Go) from a pinned commit, to check they build from source for a later
+# comparison against the XNU hosted engine. Nothing of this goes into the APK yet. docs/IDROID-AUDIT.md.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [".github/workflows/idroid.yml"]
+
+permissions:
+  contents: read
+
+env:
+  IDROID_SHA: 1266b87384375b34db790f6c8b85735c7557437f
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Source
+        run: |
+          git init -q idroid && cd idroid
+          git remote add origin https://github.com/tiann/iDroid.git
+          git fetch -q --depth 1 origin "$IDROID_SHA" && git checkout -q FETCH_HEAD
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: idroid/tools/fwprep/go.mod
+      - name: NDK
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;29.0.14206865" > /dev/null
+          echo "ANDROID_NDK=$ANDROID_HOME/ndk/29.0.14206865" >> "$GITHUB_ENV"
+          sudo apt-get install -y -qq ninja-build > /dev/null
+      - name: ikernel
+        run: cd idroid && sh scripts/build.sh && file build/android/ikernel && ls -l build/android/ikernel
+      - name: fwprep (Android and host)
+        run: cd idroid && sh scripts/build-fwprep.sh android && sh scripts/build-fwprep.sh host && ls -l build/android/fwprep build/host/fwprep
+      - name: Host tests
+        run: cd idroid && (sh scripts/test-host.sh 2>&1 | tail -40) || true
