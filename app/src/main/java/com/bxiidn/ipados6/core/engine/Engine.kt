@@ -222,10 +222,10 @@ class Engine(private val context: Context, private val crashes: CrashStore) {
      * A real session: xnuhost with an installed system's image set. Runs until it exits; [onLine] sees every line.
      * Crash recovery restarts it up to [maxRestarts] times after an abnormal end (each end is kept by CrashStore).
      */
-    suspend fun session(args: List<String>, maxRestarts: Int, onEnd: (EngineRun, Int) -> Unit): EngineRun {
+    suspend fun session(args: List<String>, maxRestarts: Int, env: Map<String, String> = emptyMap(), onEnd: (EngineRun, Int) -> Unit): EngineRun {
         var attempt = 0
         while (true) {
-            val r = run("session", xnuhost, args, 0) { lines, code ->
+            val r = run("session", xnuhost, args, 0, env) { lines, code ->
                 when (code) {
                     0 -> Status.VERIFIED to "sesi berakhir normal"
                     else -> Status.FAILED to (lines.lastOrNull { it.contains("panic", true) || it.contains("xnuhost !!") } ?: describeExit(code))

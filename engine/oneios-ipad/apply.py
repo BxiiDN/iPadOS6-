@@ -430,3 +430,107 @@ patch("tools/oneios-tool/crates/oneios-tool/src/build_guest.rs", [
     ),
 ])
 print("iPadOS6 Metal target applied")
+
+# 7. Motion from the app. xnuhost reads the motion sensors from Qualcomm's sensor hub over QRTR sockets, which an
+#    app cannot open; the Pad 6's accelerometer and gyroscope reach the app through Android's SensorManager. With
+#    ONEIOS_APP_MOTION=<fifo> and no hub, xnuhost makes the same guest motion device (oneios-motion=7: accelerometer
+#    and gyroscope, the device iOS's CoreMotion and its orientation read) and a thread feeds it lines
+#    "m AX AY AZ GX GY GZ" (Android's frame and units: m/s^2, rad/s) at sensors-hz, through the hub path's own
+#    conversion (onebridges::sensors::axes) and rate limiter.
+APP_MOTION = r'''//! iPadOS6: the guest's motion device fed by the app (Android's SensorManager) through a FIFO, where xnuhost cannot
+//! open the phone's sensor hub (no root). Lines "m AX AY AZ GX GY GZ": Android's frame and units (m/s^2 with the
+//! reaction to gravity, rad/s); onebridges::sensors::axes turns them into the guest device's.
+use std::io::Read;
+use std::os::unix::fs::OpenOptionsExt;
+use std::time::Duration;
+
+use onebridges::sensors::Motion;
+use xh_core::{loge, logi};
+
+use crate::virtio_input::InputDev;
+
+pub fn start(path: String, dev: InputDev, hz: u32) {
+    let spawned = std::thread::Builder::new().name("app-motion".into()).spawn(move || {
+        let limiter = crate::motion::RateLimiter::new(1_000_000_000 / u64::from(hz.clamp(5, 200)));
+        let mut f = match std::fs::OpenOptions::new().read(true).custom_flags(0o4000).open(&path) {
+            Ok(f) => f,
+            Err(e) => {
+                loge!("sensors: app motion {}: {}", path, xh_core::sys::error_text(&e));
+                return;
+            }
+        };
+        let (mut buf, mut chunk, mut frames) = (Vec::<u8>::new(), [0u8; 4096], 0u64);
+        loop {
+            match f.read(&mut chunk) {
+                Ok(n) if n > 0 => buf.extend_from_slice(&chunk[..n]),
+                Ok(_) => {
+                    std::thread::sleep(Duration::from_millis(5));
+                    continue;
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::WouldBlock || e.kind() == std::io::ErrorKind::Interrupted => {
+                    std::thread::sleep(Duration::from_millis(5));
+                    continue;
+                }
+                Err(e) => {
+                    loge!("sensors: app motion {}: {}", path, xh_core::sys::error_text(&e));
+                    return;
+                }
+            }
+            // only the newest complete line counts: an older rotation is never worth sending
+            let Some(end) = buf.iter().rposition(|&b| b == b'\n') else { continue };
+            let lines: Vec<u8> = buf.drain(..=end).collect();
+            let text = String::from_utf8_lossy(&lines);
+            let Some(last) = text.lines().rev().find(|l| l.starts_with("m ")) else { continue };
+            let v: Vec<f32> = last[2..].split_ascii_whitespace().filter_map(|w| w.parse().ok()).collect();
+            if v.len() != 6 {
+                continue;
+            }
+            let m = Motion {
+                accel: [v[0], v[1], v[2]],
+                gyro: [v[3], v[4], v[5]],
+                have_gyro: true,
+                ..Motion::default()
+            };
+            if limiter.send(&dev, &m) {
+                frames += 1;
+                if frames == 1 {
+                    logi!("sensors: app motion: first frame to the guest");
+                }
+            }
+        }
+    });
+    if let Err(e) = spawned {
+        loge!("sensors: app motion: no thread: {e}");
+    }
+}
+'''
+open(os.path.join(root, "runtime/xnuhost/src/app_motion.rs"), "w").write(APP_MOTION)
+patch("runtime/xnuhost/src/lib.rs", [
+    ("pub mod motion;\n", "pub mod motion;\npub mod app_motion; // iPadOS6\n"),
+])
+patch("runtime/xnuhost/src/session/board.rs", [
+    (
+        "        // The GPU: the 2D scanout always; with it the 3D half on the phone's Adreno (drm2kgsl on KGSL), when the host\n",
+        "        // iPadOS6: no sensor hub (an app has no QRTR): the motion device fed by the app (app_motion.rs)\n"
+        "        if motion_dev.is_none() {\n"
+        "            if let Ok(path) = std::env::var(\"ONEIOS_APP_MOTION\") {\n"
+        "                if motion_allowed(&kernel) && !slots.full() {\n"
+        "                    let (base, spi) = slots.next();\n"
+        "                    let dev = virtio_input::create(base, spi).ok_or(BootFailed)?;\n"
+        "                    motion::guest_device(&dev, false);\n"
+        "                    slots.add(DeviceKind::Input);\n"
+        "                    if !config.boot_args.contains(\"oneios-motion=\")\n"
+        "                        && add_boot_arg(&mut config.boot_args, \"oneios-motion=7\").is_err()\n"
+        "                    {\n"
+        "                        loge!(\"sensors: no room in the boot arguments for oneios-motion=7\");\n"
+        "                        return Err(BootFailed);\n"
+        "                    }\n"
+        "                    logi!(\"sensors: motion from the app ({path}): accelerometer and gyroscope at {} Hz\", config.sensors_hz);\n"
+        "                    crate::app_motion::start(path, dev, config.sensors_hz);\n"
+        "                }\n"
+        "            }\n"
+        "        }\n"
+        "        // The GPU: the 2D scanout always; with it the 3D half on the phone's Adreno (drm2kgsl on KGSL), when the host\n",
+    ),
+])
+print("iPadOS6 app motion applied")

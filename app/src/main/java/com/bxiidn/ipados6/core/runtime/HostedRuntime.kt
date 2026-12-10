@@ -35,6 +35,16 @@ class HostedRuntime(private val context: Context, private val engine: Engine) {
     fun sessionDir(system: InstalledSystem) = File(context.filesDir, "sessions/${system.id}")
     fun displaySocket(system: InstalledSystem) = File(sessionDir(system), "display.sock")
     fun inputFifo(system: InstalledSystem) = File(sessionDir(system), "input.txt.live")
+    /** The motion FIFO (Android's accelerometer and gyroscope for the guest's motion device: MotionFeed). */
+    fun motionFifo(system: InstalledSystem) = File(sessionDir(system), "motion.live")
+
+    /** The session's environment: the motion FIFO, made fresh (xnuhost's app_motion, engine/oneios-ipad/apply.py 7). */
+    fun sessionEnv(system: InstalledSystem): Map<String, String> {
+        val fifo = motionFifo(system)
+        sessionDir(system).mkdirs()
+        fifo.delete()
+        return if (runCatching { android.system.Os.mkfifo(fifo.path, 0x180) }.isSuccess) mapOf("ONEIOS_APP_MOTION" to fifo.path) else emptyMap()
+    }
 
     /** input.txt (the axes, then `follow`) and its FIFO, made fresh for each session. */
     private fun prepareInput(system: InstalledSystem): File {
@@ -77,11 +87,11 @@ class HostedRuntime(private val context: Context, private val engine: Engine) {
     }
 
     /** Starts a session when every check passes; runs it to the end on the caller's coroutine. */
-    suspend fun start(checks: List<GateCheck>, args: List<String>, maxRestarts: Int): StartResult {
+    suspend fun start(checks: List<GateCheck>, args: List<String>, maxRestarts: Int, env: Map<String, String> = emptyMap()): StartResult {
         if (!RuntimeGate.canStart(checks)) return StartResult.Refused(checks)
         state = SessionState.RUNNING
         try {
-            engine.session(args, maxRestarts) { _, _ -> }
+            engine.session(args, maxRestarts, env) { _, _ -> }
         } finally {
             state = SessionState.STOPPED
         }

@@ -131,7 +131,7 @@ class AppGraph(val context: Context) {
         val ram = if (system.config.ramMb > 0) system.config.ramMb else s.guestRamMb
         val pac = host.value?.cpu?.hasPac ?: false
         val args = runtime.sessionArgs(system, systems.dir(system.id), ram, 6, s.refreshHz, s.renderScalePercent, pac)
-        return runtime.start(checks, args, if (s.autoRestart) s.maxRestarts else 0)
+        return runtime.start(checks, args, if (s.autoRestart) s.maxRestarts else 0, runtime.sessionEnv(system))
     }
 
     /**

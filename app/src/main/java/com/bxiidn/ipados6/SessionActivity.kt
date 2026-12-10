@@ -27,6 +27,7 @@ import com.bxiidn.ipados6.core.session.LiveInput
 class SessionActivity : Activity() {
     private var handle = 0L
     private lateinit var input: LiveInput
+    private var motion: com.bxiidn.ipados6.core.session.MotionFeed? = null
     private lateinit var surface: SurfaceView
     private lateinit var status: TextView
     private val ui = Handler(Looper.getMainLooper())
@@ -43,6 +44,7 @@ class SessionActivity : Activity() {
         }
         val socket = graph.runtime.displaySocket(system)
         input = LiveInput(graph.runtime.inputFifo(system))
+        motion = com.bxiidn.ipados6.core.session.MotionFeed(this, graph.runtime.motionFifo(system))
         surface = SurfaceView(this)
         status = TextView(this).apply {
             setTextColor(Color.WHITE)
@@ -80,7 +82,7 @@ class SessionActivity : Activity() {
             val i = DisplayBridge.nInfo(h)
             val state = i.getOrNull(0) ?: 0L
             status.text = when (state) {
-                2L -> "iPadOS ${i[1]}×${i[2]} · ${i[4]} frame · input ${input.sent}"
+                2L -> "iPadOS ${i[1]}×${i[2]} · ${i[4]} frame · input ${input.sent} · motion ${motion?.sent ?: 0}"
                 1L -> "Tersambung ke engine, menunggu frame pertama..."
                 -1L -> "Format frame tidak didukung (${i[3]})"
                 else -> "Menunggu layar iPadOS dari engine (boot berjalan; log di Engine & Boot Log)..."
@@ -109,6 +111,16 @@ class SessionActivity : Activity() {
         input.open()
         if (input.key(event)) return true
         return super.dispatchKeyEvent(event)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        motion?.start()
+    }
+
+    override fun onPause() {
+        motion?.stop()
+        super.onPause()
     }
 
     override fun onDestroy() {
