@@ -19,7 +19,11 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-/** Keeps long downloads and installs alive while the app is in the background, with their progress in a notification. */
+/**
+ * Keeps long downloads and installs, and every engine run (the iPadOS session, the image build, the prelink), alive
+ * while the app is in the background, with what runs in a notification: a foreground service keeps Android from
+ * killing the app's process (and with it xnuhost) for its memory.
+ */
 class WorkService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
@@ -34,7 +38,11 @@ class WorkService : Service() {
             var idle = 0
             while (true) {
                 val active = graph.jobs.jobs.value.filter { it.state.active }
-                if (active.isEmpty() && !graph.jobs.anyRunning()) {
+                val engine = graph.engine.running.value
+                if (engine != null && active.isEmpty()) {
+                    idle = 0
+                    nm.notify(NOTIFICATION_ID, build(ENGINE_TEXT[engine] ?: "Engine: $engine", 0, true))
+                } else if (active.isEmpty() && !graph.jobs.anyRunning()) {
                     if (++idle >= 3) break
                 } else {
                     idle = 0
@@ -73,6 +81,13 @@ class WorkService : Service() {
 
     companion object {
         const val CHANNEL = "work"
+        private val ENGINE_TEXT = mapOf(
+            "session" to "iPadOS berjalan",
+            "image-build" to "Membuat image set iPadOS",
+            "image-fetch" to "Memeriksa komponen firmware",
+            "prelink" to "Menyiapkan kernel.kc",
+            "aea" to "Mendekripsi image AEA",
+        )
         private const val NOTIFICATION_ID = 6001
 
         fun createChannel(context: Context) {

@@ -91,6 +91,14 @@ class AppGraph(val context: Context) {
 
     init {
         scope.launch { measureHost() }
+        // every engine run under the foreground service (WorkService), so Android does not end the process under it
+        scope.launch {
+            engine.running.collect { kind ->
+                if (kind in setOf("session", "image-build", "image-fetch", "prelink", "aea")) runCatching {
+                    context.startForegroundService(android.content.Intent(context, com.bxiidn.ipados6.core.jobs.WorkService::class.java))
+                }
+            }
+        }
     }
 
     suspend fun measureHost(): HostReport {

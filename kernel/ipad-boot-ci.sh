@@ -17,19 +17,24 @@ df -h / /mnt "$W" 2>/dev/null | tee "$OUT/disk.txt"
 KEEP_SET=1 bash "$REPO/kernel/ipad-image-ci.sh" "$SRC" "$OUT/image" "$W" || exit 1
 SET=$W/set
 
-echo "== xnuhost (aarch64-linux)"
-# xnuhost's build script checks its task stub with the NDK's llvm-readelf, llvm-nm and llvm-objcopy, by the NDK's
-# x86-64 path: on this arm64 runner the system's LLVM tools stand in at that path.
-if [ -z "${NDK:-}" ]; then
-  command -v llvm-readelf >/dev/null || sudo apt-get install -y -qq llvm >/dev/null
-  NDK=$W/ndk-tools; mkdir -p "$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin"
-  for t in llvm-readelf llvm-nm llvm-objcopy llvm-strip; do
-    ln -sf "$(command -v $t || ls /usr/bin/$t-* | sort -V | tail -1)" "$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/$t"
-  done
-  export NDK
+echo "== xnuhost"
+# XNUHOST: the APK's own engine (Build APK's unstripped static xnuhost for Android, which runs on this arm64 Linux too:
+# engine/check-arm64.sh); else one built here for aarch64-linux-gnu.
+if [ -n "${XNUHOST:-}" ] && [ -x "$XNUHOST" ]; then
+  X=$XNUHOST
+else
+  if [ -z "${NDK:-}" ]; then
+    command -v llvm-readelf >/dev/null || sudo apt-get install -y -qq llvm >/dev/null
+    NDK=$W/ndk-tools; mkdir -p "$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin"
+    for t in llvm-readelf llvm-nm llvm-objcopy llvm-strip; do
+      ln -sf "$(command -v $t || ls /usr/bin/$t-* | sort -V | tail -1)" "$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/$t"
+    done
+    export NDK
+  fi
+  (cd "$SRC/runtime" && cargo build --release -p xnuhost --bin xnuhost) || exit 1
+  X=$SRC/runtime/target/release/xnuhost
 fi
-(cd "$SRC/runtime" && cargo build --release -p xnuhost --bin xnuhost) || exit 1
-X=$SRC/runtime/target/release/xnuhost
+echo "xnuhost: $X ($(file -b "$X" | cut -c1-80))" | tee "$OUT/xnuhost.txt"
 "$X" --selftest 2>&1 | tail -5 | tee "$OUT/selftest.txt"
 sudo sysctl -w vm.max_map_count=1048576 >/dev/null || true
 sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 >/dev/null 2>&1 || true
@@ -45,7 +50,7 @@ reached=""
 while kill -0 $PID 2>/dev/null && [ $t -lt "$BOOT_SECONDS" ]; do
   sleep 15; t=$((t + 15))
   if grep -qiE "first frame|SpringBoard.*(ready|finished|first)" "$LOG"; then reached="springboard"; sleep 60; break; fi
-  if grep -qE "panic\(|xnuhost E .*(panic|halted)" "$LOG"; then reached="panic"; sleep 5; break; fi
+  if grep -qE "guest +panic\(|xnuhost I guest panic|xnuhost I stopping" "$LOG"; then reached="panic"; sleep 5; break; fi
 done
 if kill -0 $PID 2>/dev/null; then
   kill -TERM "$(cat "$W/session/xnuhost.pid" 2>/dev/null || echo $PID)" 2>/dev/null; sleep 10; kill -KILL $PID 2>/dev/null
@@ -66,7 +71,7 @@ stages = [
     ("SpringBoard", r"SpringBoard"),
     ("Setup Assistant", r"(Setup|Purple)Buddy"),
     ("first frame", r"first frame"),
-    ("panic", r"panic"),
+    ("panic", r"guest +panic\(|guest panic:"),
 ]
 out = []
 for name, rx in stages:
