@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
     tags: ["v*"]
-    paths-ignore: ["kernel/**", "profiles/**", ".github/workflows/kernel.yml", ".github/workflows/ipad-kernel.yml", ".github/workflows/ipad-profile.yml", ".github/workflows/release-tag.yml", "docs/**", "*.md"]
+    paths-ignore: ["kernel/**", "profiles/**", ".github/workflows/kernel.yml", ".github/workflows/ipad-kernel.yml", ".github/workflows/ipad-profile.yml", ".github/workflows/release-tag.yml", ".github/workflows/idroid.yml", "docs/**", "*.md"]
   pull_request:
   workflow_dispatch:
     inputs:

@@ -55,9 +55,9 @@ echo "{\"collection_slide\": \"$SLIDE\"}" > "$W/slide-report.json"
 "$T" prelink classes --xnuprelink external/XnuPrelink --kernelcache "$W/ipad17.macho" --prelink-report "$W/slide-report.json" --out "$W/ported/$P/classes-24A446-v54.json" \
   IOAESAccelerator IOCryptoAccelerator IOMobileFramebufferLegacy IOHIDDevice IOSurface IOGPUDevice IOGPU AGXAccelerator \
   IOAcceleratorES IOGPUDeviceUserClient AGXDeviceUserClient 2>&1 | tee -a "$OUT/reports/port.log"
-"$T" prelink classes --xnuprelink external/XnuPrelink --kernelcache "$W/ipad17.macho" \
+"$T" prelink classes --xnuprelink external/XnuPrelink --kernelcache "$W/ipad17.macho" --prelink-report "$W/slide-report.json" \
   --out "$W/ported/$H/aes/IOAESAccelerator-24A446-v54.json" IOAESAccelerator 2>&1 | tee -a "$OUT/reports/port.log"
-"$T" prelink classes --xnuprelink external/XnuPrelink --kernelcache "$W/ipad17.macho" \
+"$T" prelink classes --xnuprelink external/XnuPrelink --kernelcache "$W/ipad17.macho" --prelink-report "$W/slide-report.json" \
   --out "$W/ported/$H/gpu/IOAcceleratorES-24A446-v54.json" IOAcceleratorES 2>&1 | tee -a "$OUT/reports/port.log"
 # 2c. HID and network layouts read again from ipad17; the display from Droid-VM's own iPad fixture.
 bash kernel/fetch.sh UniXNU-droidvm 2>&1 | tail -2 || true
