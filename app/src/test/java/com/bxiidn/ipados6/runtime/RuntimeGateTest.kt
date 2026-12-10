@@ -11,6 +11,7 @@ import com.bxiidn.ipados6.core.runtime.GateInput
 import com.bxiidn.ipados6.core.runtime.RuntimeGate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
@@ -32,19 +33,46 @@ class RuntimeGateTest {
         val checks = RuntimeGate.evaluate(GateInput(pipaLike(false), false, profile, null, 7600, null))
         val by = checks.associateBy { it.id }
         assertEquals(Status.FAILED, by["engine"]!!.status)
-        assertEquals(Status.FAILED, by["kernel-profile"]!!.status)
+        assertEquals(Status.PARTIAL, by["kernel-profile"]!!.status)
         assertEquals(Status.PARTIAL, by["cpu-pac"]!!.status)
         assertEquals(Status.VERIFIED, by["cpu-el0"]!!.status)
-        assertEquals(Status.FAILED, by["kgsl-hostptr"]!!.status)
+        // memfd refused by 4.19's KGSL: noted, never a blocker (the KGSL SVM renderer does not use it)
+        assertEquals(Status.PARTIAL, by["kgsl-hostptr"]!!.status)
+        assertFalse(by["kgsl-hostptr"]!!.blocks)
+        assertEquals(Status.UNTESTED, by["gpu"]!!.status)
+        assertEquals(Status.PARTIAL, by["max-map-count"]!!.status)
         assertEquals(Status.VERIFIED, by["vulkan"]!!.status)
         assertEquals(Status.UNTESTED, by["child-procs"]!!.status)
         assertFalse(RuntimeGate.canStart(checks))
     }
 
-    @Test fun memfdImportMeasuredOk() {
-        val checks = RuntimeGate.evaluate(GateInput(pipaLike(true), false, profile, null, 7600, true))
-        assertEquals(Status.VERIFIED, checks.first { it.id == "kgsl-hostptr" }.status)
-        assertFalse(RuntimeGate.canStart(checks)) // still no engine and no kernel profile
+    /** The tablet's own measurements (2026-12-10) plus a kernel and an image set: nothing left that blocks. */
+    @Test fun pipaWithSvmRendererAndImageSetCanStart() {
+        val sys = com.bxiidn.ipados6.core.system.InstalledSystem(
+            "s", 27, "27.0.1", "24A446", "iPad17,3", "j820ap", "apple", 0,
+            listOf(com.bxiidn.ipados6.core.system.InstalledMember("os", "043-68950-668.dmg.aea", "inputs/043-68950-668.dmg.aea", 1, true, "aea")),
+            com.bxiidn.ipados6.core.system.SystemConfig(), 1,
+        )
+        val checks = RuntimeGate.evaluate(
+            GateInput(
+                pipaLike(false), true, profile, sys, 7594, true,
+                engineSelfTest = Status.VERIFIED, engineBootTest = Status.VERIFIED, kernelCollection = true, imageSet = true,
+                gpuStatus = Status.VERIFIED, gpuSummary = "gpuctl: ok lewat renderer KGSL SVM",
+            )
+        )
+        val by = checks.associateBy { it.id }
+        assertEquals(Status.VERIFIED, by["gpu"]!!.status)
+        assertEquals(Status.VERIFIED, by["image-set"]!!.status)
+        assertEquals(listOf<String>(), checks.filter { it.blocks }.map { it.id })
+        assertTrue(RuntimeGate.canStart(checks))
+    }
+
+    @Test fun pipaWithoutImageSetIsRefused() {
+        val sys = com.bxiidn.ipados6.core.system.InstalledSystem(
+            "s", 27, "27.0.1", "24A446", "iPad17,3", "j820ap", "apple", 0, emptyList(), com.bxiidn.ipados6.core.system.SystemConfig(), 1,
+        )
+        val checks = RuntimeGate.evaluate(GateInput(pipaLike(false), true, profile, sys, 7594, true, kernelCollection = true))
+        assertEquals(listOf("firmware", "image-set"), checks.filter { it.blocks }.map { it.id })
     }
 
     @Test fun hostParsing() {

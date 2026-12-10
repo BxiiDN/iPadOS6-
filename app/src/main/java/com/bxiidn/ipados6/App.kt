@@ -61,6 +61,17 @@ class AppGraph(val context: Context) {
     val backup = BackupManager(context, paths, systems)
     val kernelPrep = com.bxiidn.ipados6.core.engine.KernelPrep(engine, File(paths.root, "kernel").apply { mkdirs() })
 
+    val imageBuilder = com.bxiidn.ipados6.core.engine.ImageBuilder(context, engine, systems)
+
+    /** The image set for an installed system, made on this tablet with oneios-tool (ImageBuilder). */
+    suspend fun buildImage(system: InstalledSystem): String = withContext(Dispatchers.IO) {
+        val (st, msg) = runCatching { imageBuilder.build(system) { engine.live.add("iPadOS6: $it") } }
+            .getOrElse { Status.FAILED to (it.message ?: it.javaClass.simpleName) }
+        engine.live.add("iPadOS6: image set ${st.name}: $msg")
+        engine.live.flush()
+        "Image set: $msg"
+    }
+
     /** kernel.kc for an installed system, made on this tablet (KernelPrep). */
     suspend fun prepareKernel(system: InstalledSystem): String = withContext(Dispatchers.IO) {
         val (st, msg) = runCatching { kernelPrep.prepare(system, systems.dir(system.id)) { engine.live.add("iPadOS6: $it") } }
@@ -99,6 +110,9 @@ class AppGraph(val context: Context) {
             engineSelfTest = engine.results.value["selftest"]?.status ?: Status.UNTESTED,
             engineBootTest = engine.results.value["boot-test"]?.status ?: Status.UNTESTED,
             kernelCollection = system != null && runtime.hasKernelCollection(systems.dir(system.id)),
+            imageSet = system != null && runtime.hasImageSet(systems.dir(system.id)),
+            gpuStatus = engine.results.value["gpu"]?.status ?: Status.UNTESTED,
+            gpuSummary = engine.results.value["gpu"]?.summary ?: "",
         )
     )
 
@@ -107,7 +121,8 @@ class AppGraph(val context: Context) {
         val s = settings.state.value
         val checks = gate(system)
         val ram = if (system.config.ramMb > 0) system.config.ramMb else s.guestRamMb
-        val args = runtime.sessionArgs(system, systems.dir(system.id), ram, 6, s.refreshHz, s.renderScalePercent)
+        val pac = host.value?.cpu?.hasPac ?: false
+        val args = runtime.sessionArgs(system, systems.dir(system.id), ram, 6, s.refreshHz, s.renderScalePercent, pac)
         return runtime.start(checks, args, if (s.autoRestart) s.maxRestarts else 0)
     }
 
@@ -161,6 +176,7 @@ class AppGraph(val context: Context) {
                     engine.selfTest()
                     engine.bootTest()
                     engine.gpuCheck()
+                    engine.hostInfo()
                     if (engine.oneiosTool.exists()) engine.toolCheck()
                 }
                 val report = DiagnosticsRunner(context, paths.root).run(h, gate(sys), KeyTest.result(), engine.results.value, engine.info)

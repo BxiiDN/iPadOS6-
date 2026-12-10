@@ -132,7 +132,7 @@ class DiagnosticsRunner(private val context: Context, private val storageDir: Fi
     ): DiagReport = withContext(Dispatchers.IO) {
         val items = ArrayList<DiagItem>()
         val engineMissing = gate.firstOrNull { it.id == "engine" }?.blocks == true
-        val noEngine = if (engineMissing) "Engine hosted belum dibundel; jembatan iPadOS belum bisa diuji." else "Butuh sesi iPadOS (kernel collection iPad belum ada)."
+        val noEngine = if (engineMissing) "Engine hosted belum dibundel; jembatan iPadOS belum bisa diuji." else "Butuh sesi iPadOS yang berjalan; belum ada boot iPadOS di tablet ini."
 
         fun add(group: String, id: String, name: String, host: Status, bridge: Status = Status.UNTESTED, detail: String) {
             items += DiagItem(group, id, name, host, bridge, detail)
@@ -206,8 +206,12 @@ class DiagnosticsRunner(private val context: Context, private val storageDir: Fi
                 val memfd = kg.importMemfd
                 add("GPU", "kgsl-import", "KGSL host pointer (RAM guest)",
                     when { memfd?.ok == true -> Status.VERIFIED; anon?.ok == true -> Status.PARTIAL; else -> Status.FAILED },
-                    if (memfd?.ok == true) Status.UNTESTED else Status.FAILED,
-                    "Memori anonim: ${anon?.let { if (it.ok) "diterima" else "ditolak (${it.error})" } ?: "-"}; memfd terbuka: ${memfd?.let { if (it.ok) "diterima" else "ditolak (${it.error})" } ?: "-"}.")
+                    if (memfd?.ok == true) Status.UNTESTED else Status.PARTIAL,
+                    "Memori anonim: ${anon?.let { if (it.ok) "diterima" else "ditolak (${it.error})" } ?: "-"}; memfd terbuka: ${memfd?.let { if (it.ok) "diterima" else "ditolak (${it.error})" } ?: "-"}." +
+                        if (memfd?.ok != true) " Tidak dipakai: renderer KGSL SVM memetakan buffer GPU di memori host (USE_CPU_MAP)." else "")
+                engineRuns["gpu"]?.let { g ->
+                    add("GPU", "kgsl-svm", "Renderer KGSL SVM (gpuctl)", g.status, Status.UNTESTED, g.summary)
+                }
             }
         }
         add("GPU", "metal", "Metal di iPadOS", Status.UNTESTED, Status.UNTESTED, "Butuh plug-in Metal (metal2vulkan) di dalam iPadOS. $noEngine")

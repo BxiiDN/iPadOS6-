@@ -143,7 +143,7 @@ class Engine(private val context: Context, private val crashes: CrashStore) {
     }
 
     /** One oneios-tool step (decode, prelink...): VERIFIED when it exits 0. */
-    suspend fun tool(kind: String, args: List<String>, timeoutSec: Long): EngineRun = run(kind, oneiosTool, args, timeoutSec) { lines, code ->
+    suspend fun tool(kind: String, args: List<String>, timeoutSec: Long, env: Map<String, String> = emptyMap()): EngineRun = run(kind, oneiosTool, args, timeoutSec, env) { lines, code ->
         if (code == 0) Status.VERIFIED to (lines.lastOrNull { it.isNotBlank() } ?: "selesai")
         else Status.FAILED to (lines.lastOrNull { it.contains("FAIL") || it.contains("error", true) } ?: lines.lastOrNull { it.isNotBlank() } ?: describeExit(code))
     }
@@ -190,6 +190,8 @@ class Engine(private val context: Context, private val crashes: CrashStore) {
     suspend fun gpuCheck(): EngineRun = run("gpu", gpuctl, emptyList(), 120) { lines, code ->
         val last = lines.lastOrNull { it.isNotBlank() } ?: ""
         when {
+            code == 0 && last.trim() == "ok" && lines.any { it.contains("KGSL SVM") && it.contains("renderer") } ->
+                Status.VERIFIED to "gpuctl: ok lewat renderer KGSL SVM (perintah GPU dijalankan Adreno, fence selesai, ${lines.count { it.startsWith("submit:") && it.contains("GPU faults 0") }} submit tanpa GPU fault)"
             code == 0 && last.trim() == "ok" -> Status.VERIFIED to "gpuctl: ok (perintah GPU dijalankan Adreno, fence selesai)"
             code == 0 -> Status.PARTIAL to last
             else -> Status.FAILED to (lines.lastOrNull { it.contains("FAIL") } ?: last.ifEmpty { describeExit(code) })
@@ -241,6 +243,7 @@ class Engine(private val context: Context, private val crashes: CrashStore) {
         exe: File,
         args: List<String>,
         timeoutSec: Long,
+        env: Map<String, String> = emptyMap(),
         classify: (List<String>, Int?) -> Pair<Status, String>,
     ): EngineRun = withContext(Dispatchers.IO) {
         val started = System.currentTimeMillis()
@@ -265,6 +268,7 @@ class Engine(private val context: Context, private val crashes: CrashStore) {
                 .redirectErrorStream(true)
             pb.environment()["TMPDIR"] = context.cacheDir.absolutePath
             pb.environment()["HOME"] = work.absolutePath
+            pb.environment().putAll(env)
             val p = pb.start()
             current = p
             logFile.bufferedWriter().use { w ->

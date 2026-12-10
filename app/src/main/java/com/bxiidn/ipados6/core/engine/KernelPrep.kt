@@ -1,6 +1,5 @@
 package com.bxiidn.ipados6.core.engine
 
-import com.bxiidn.ipados6.BuildConfig
 import com.bxiidn.ipados6.core.Status
 import com.bxiidn.ipados6.core.system.InstalledSystem
 import com.bxiidn.ipados6.core.zip.toHex
@@ -23,6 +22,7 @@ import java.util.zip.ZipInputStream
  * Apple's kexts end up only in this tablet's kernel.kc, never anywhere else.
  */
 class KernelPrep(private val engine: Engine, private val work: File) {
+    companion object { const val KIT_TAG = "v0.3.0-native" }
 
     data class Kit(val dir: File, val json: JSONObject) {
         val build: String get() = json.getString("build")
@@ -34,7 +34,8 @@ class KernelPrep(private val engine: Engine, private val work: File) {
     /** Kits exist for these (build, board) pairs. */
     fun supports(s: InstalledSystem) = s.build == "24A446" && s.board.equals("j820ap", true)
 
-    val kitTag: String get() = BuildConfig.VERSION_NAME.takeIf { it.endsWith("-native") }?.let { "v$it" } ?: "v0.3.0-native"
+    /** The release that carries the kit; kit.json pins the kernel.kc its records give, whatever release the APK is. */
+    val kitTag: String = KIT_TAG
     private val kitName = "ipados6-kernel-kit-24A446-j820ap.zip"
     private fun url(name: String) = "https://github.com/BxiiDN/iPadOS6-/releases/download/$kitTag/$name"
 
@@ -114,7 +115,8 @@ class KernelPrep(private val engine: Engine, private val work: File) {
         val kc = File(out, "kernel.kc")
         if (r.status != Status.VERIFIED || !kc.isFile) return Status.FAILED to "Prelink gagal: ${r.summary}"
         val kcsha = sha256(kc)
-        val image = File(systemDir, "imageset").apply { mkdirs() }
+        // systems/<id>/kernel/: the image build takes it from there into the image set (ImageBuilder)
+        val image = File(systemDir, "kernel").apply { mkdirs() }
         out.listFiles()?.filter { it.isFile && it.name.startsWith("kernel.kc") }?.forEach { f ->
             val t = File(image, f.name); t.delete(); f.renameTo(t)
         }

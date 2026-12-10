@@ -30,15 +30,17 @@ class HostedRuntime(private val context: Context, private val engine: Engine) {
 
     /** The image set xnuhost boots: systems/<id>/imageset (kernel.kc, the disks and manifest.json). */
     fun imageSet(systemDir: File) = File(systemDir, "imageset")
-    fun hasKernelCollection(systemDir: File) = File(imageSet(systemDir), "kernel.kc").isFile
+    fun hasKernelCollection(systemDir: File) = File(imageSet(systemDir), "kernel.kc").isFile || File(systemDir, "kernel/kernel.kc").isFile
+    fun hasImageSet(systemDir: File) = File(imageSet(systemDir), "manifest.json").isFile && File(imageSet(systemDir), "kernel.kc").isFile
 
     /**
      * xnuhost's command line for a session of [system]: no root (hosted mode), the guest's RAM adaptive (xnuhost's
      * ram=auto reads MemAvailable at start and sizes for the tasks) or fixed, the screen of this tablet.
      */
-    fun sessionArgs(system: InstalledSystem, systemDir: File, ramMb: Int, cpus: Int, refreshHz: Int, scalePercent: Int): List<String> {
-        val w = 2880 * scalePercent / 100 / 2 * 2
-        val h = 1800 * scalePercent / 100 / 2 * 2
+    fun sessionArgs(system: InstalledSystem, systemDir: File, ramMb: Int, cpus: Int, refreshHz: Int, scalePercent: Int, hostHasPac: Boolean): List<String> {
+        // The Xiaomi Pad 6's panel, portrait as the iPad's framebuffer is (2880x1800 when turned, 16:10); iPadOS rotates.
+        val w = 1800 * scalePercent / 100 / 2 * 2
+        val h = 2880 * scalePercent / 100 / 2 * 2
         return listOf(
             "--image", imageSet(systemDir).absolutePath,
             "--data", File(systemDir, "data").absolutePath,
@@ -49,7 +51,9 @@ class HostedRuntime(private val context: Context, private val engine: Engine) {
             "--display", "shm", "--width", w.toString(), "--height", h.toString(), "--hz", refreshHz.toString(), "--scale", "2",
             "--host-device", "auto", "--hw-backend", "treble",
             "--set", "session-mode=hosted",
-            "--set", "non-pac-emu=auto",
+            // An arm64e kernel on a CPU without PAC: xnuhost refuses it under non-pac-emu=auto and runs it under 1
+            // (software SIGILL emulation and the 1:1 ARMv8.0 rewrite: OneiOS session/board.rs).
+            "--set", if (hostHasPac) "non-pac-emu=auto" else "non-pac-emu=1",
             "--set", "ram-giveback=1",
         )
     }

@@ -66,10 +66,13 @@ import java.io.File
 private val RUN_TITLES = linkedMapOf(
     "selftest" to "Uji mandiri host (xnuhost --selftest)",
     "boot-test" to "Boot test kernel XNU hosted",
-    "gpu" to "Cek GPU (gpuctl: KGSL lewat drm2kgsl)",
+    "gpu" to "Cek GPU (gpuctl: KGSL SVM / drm2kgsl)",
     "host-info" to "Info host (tabel perangkat engine)",
     "tool" to "oneios-tool di tablet",
     "aea" to "Dekripsi AEA terakhir",
+    "prelink" to "Prelink kernel.kc terakhir",
+    "image-fetch" to "Pemeriksaan komponen firmware (image fetch)",
+    "image-build" to "Pembuatan image set (image build)",
     "session" to "Sesi iPadOS terakhir",
 )
 

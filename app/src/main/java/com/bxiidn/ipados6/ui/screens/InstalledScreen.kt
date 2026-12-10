@@ -162,6 +162,14 @@ fun InstalledScreen(graph: AppGraph, wide: Boolean) {
                 onConfig = { ram, disk -> work("Menyimpan") { graph.systems.updateConfig(s.id) { it.copy(ramMb = ram, dataDiskGb = disk) }; null } },
                 onDecrypt = { work("Mendekripsi image AEA (log di Engine & Boot Log)") { graph.decryptSystem(s) } },
                 onKernel = { work("Menyiapkan kernel.kc di tablet (log di Engine & Boot Log)") { graph.prepareKernel(s) } },
+                onImage = { work("Membuat image set di tablet: bisa 10-30 menit (log di Engine & Boot Log)") { graph.buildImage(s) } },
+                onPrepareAll = {
+                    work("Menyiapkan iPadOS: kernel lalu image set (log di Engine & Boot Log)") {
+                        val k = graph.prepareKernel(s)
+                        if (!graph.runtime.hasKernelCollection(graph.systems.dir(s.id))) k
+                        else graph.buildImage(graph.systems.get(s.id) ?: s)
+                    }
+                },
             )
         }
     }
@@ -224,6 +232,8 @@ private fun SystemCard(
     onConfig: (Int, Int) -> Unit,
     onDecrypt: () -> Unit,
     onKernel: () -> Unit,
+    onImage: () -> Unit,
+    onPrepareAll: () -> Unit,
 ) {
     val p = LocalPalette.current
     val usage = remember(s, refreshKey) { graph.systems.usage(s.id) }
@@ -311,6 +321,15 @@ private fun SystemCard(
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (s.encryptedMembers.isNotEmpty() && graph.engine.oneiosTool.exists()) {
                 ActionButton("Dekripsi image AEA", onDecrypt, Glyphs.Check, ButtonKind.Primary, enabled = engineBusy == null)
+            }
+            if (graph.imageBuilder.supports(s) && graph.engine.oneiosTool.exists() && !graph.runtime.hasImageSet(graph.systems.dir(s.id))) {
+                ActionButton("Siapkan iPadOS (kernel + image set)", onPrepareAll, Glyphs.Check, ButtonKind.Primary, enabled = engineBusy == null)
+            }
+            if (graph.imageBuilder.supports(s) && graph.engine.oneiosTool.exists() && graph.runtime.hasKernelCollection(graph.systems.dir(s.id))) {
+                ActionButton(
+                    if (graph.runtime.hasImageSet(graph.systems.dir(s.id))) "Buat ulang image set" else "Buat image set",
+                    onImage, Glyphs.Console, enabled = engineBusy == null,
+                )
             }
             if (graph.kernelPrep.supports(s) && graph.engine.oneiosTool.exists()) {
                 ActionButton(

@@ -1,38 +1,37 @@
 {
- "major": 27,
- "title": "iPadOS 27",
- "status": "UNTESTED",
- "kernel": {
-  "name": "xnu-12377 + seri UniXNU/Droid-VM (iPadOS 27.0.1 24A446, j820ap)",
+  "major": 27,
+  "title": "iPadOS 27",
   "status": "UNTESTED",
-  "detail": "Profil OS iPadOS 27.0.1 ada di UniXNU upstream dan Droid-VM. Droid-VM sampai home screen di SM8650 lewat crosvm di hypervisor Gunyah, bukan mode hosted; SM8250 tidak punya Gunyah untuk VM pihak ketiga. Seri patch hosted OneiOS baru ada untuk iPhone18,2."
- },
- "runtime": {
-  "name": "xnuhost OneiOS (Rust), dibundel di APK",
-  "status": "UNTESTED",
-  "detail": "Engine ikut di APK sejak 0.2.0 dengan non-pac-emu dan drm2kgsl. Status mesinnya di tablet ini ada di Engine & Boot Log (uji mandiri, boot test kernel)."
- },
- "gpu": {
-  "name": "metal2vulkan-rt + Turnip (Adreno 650)",
-  "status": "UNTESTED",
-  "detail": "Plug-in Metal OneiOS dibangun untuk build 24A446/24B156. Turnip mendukung a650; belum ada build untuk perangkat ini."
- },
- "preferredModels": [
-  "iPad17,3",
-  "iPad17,1",
-  "iPad17,2",
-  "iPad17,4"
- ],
- "board": "j820ap",
- "encryptedOs": true,
- "minRamMb": 4096,
- "installGb": 26,
- "dataDiskGb": 32,
- "blockers": [
-  "Belum ada profil kernel hosted untuk identitas iPad (j820ap); OneiOS hanya punya iPhone18,2.",
-  "Belum ada kernel collection hosted (kernel.kc) untuk versi ini: seri patch hosted harus dibangun untuk identitas iPad lalu di-prelink dengan kernelcache IPSW.",
-  "Snapdragon 870 (Kryo 585, ARMv8.2) tidak punya PAC; userland arm64e butuh emulasi non-PAC (ada di engine Rust OneiOS, belum diuji di SM8250).",
-  "Kernel HyperOS pipa (msm 4.19) kemungkinan menolak host pointer memfd di KGSL; diukur oleh Diagnostics > GPU."
- ],
- "notes": "Kandidat terdekat: satu-satunya versi iPadOS dengan profil kernel publik untuk XNU di Snapdragon."
+  "kernel": {
+    "name": "xnu-12377 hosted OneiOS + kit iPad17,3 (iPadOS 27.0.1 24A446, j820ap)",
+    "status": "PARTIAL",
+    "detail": "Kernel hosted dibangun di CI dengan catatan prelink OneiOS yang diport ke kernelcache iPad17,3; kernel.kc di-prelink dan lulus audit (2708 pasangan, 0 kegagalan). Di tablet: Siapkan kernel lalu Buat image set. Boot di Xiaomi Pad 6 belum terbukti."
+  },
+  "runtime": {
+    "name": "xnuhost OneiOS (Rust), dibundel di APK",
+    "status": "PARTIAL",
+    "detail": "Engine ikut di APK. Di Xiaomi Pad 6 (2026-12-10): uji mandiri lulus, boot test kernel lulus, trap system call lewat seccomp jalan, emulasi PAC lewat SIGILL aktif. Profil host xiaomi-pad-6 ada sejak 0.4.0."
+  },
+  "gpu": {
+    "name": "Renderer KGSL SVM (Adreno 650) + plug-in Metal OneiOS",
+    "status": "PARTIAL",
+    "detail": "Di Xiaomi Pad 6: gpuctl menjalankan perintah di Adreno 650 lewat KGSL SVM (USE_CPU_MAP), buffer 96 MiB, 0 GPU fault. udmabuf, dma_heap dan VBO tidak ada di kernel 4.19, jadi drm2kgsl tidak dipakai. Plug-in Metal untuk iPad17,3 belum dibangun: tanpa itu iPadOS menyusun layar dengan CPU."
+  },
+  "preferredModels": [
+    "iPad17,3",
+    "iPad17,1",
+    "iPad17,2",
+    "iPad17,4"
+  ],
+  "board": "j820ap",
+  "encryptedOs": true,
+  "minRamMb": 4096,
+  "installGb": 26,
+  "dataDiskGb": 32,
+  "blockers": [
+    "Boot iPadOS di Xiaomi Pad 6 belum terbukti: butuh firmware terpasang, Siapkan kernel, Buat image set.",
+    "Plug-in Metal (Turnip a650 di dalam iPadOS) untuk iPad17,3 24A446 belum dibangun; tanpa itu komposisi layar memakai CPU.",
+    "Tampilan sesi (display shm) belum disambungkan ke layar aplikasi."
+  ],
+  "notes": "Kandidat terdekat: satu-satunya versi iPadOS dengan profil kernel publik untuk XNU di Snapdragon."
 }

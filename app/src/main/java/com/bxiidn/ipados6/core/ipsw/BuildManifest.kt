@@ -96,6 +96,10 @@ object HostedSelection {
         "Cryptex1,AppTrustCache" to "trust-app",
         "KernelCache" to "kernelcache",
         "DeviceTree" to "devicetree",
+        // the sealed volumes' root hashes: the image set carries them (OneiOS image format 1, trust/*.root_hash)
+        "SystemVolume" to "roothash-os",
+        "Cryptex1,SystemVolume" to "roothash-system",
+        "Cryptex1,AppVolume" to "roothash-app",
     )
 
     data class Pick(val role: String, val component: Component)

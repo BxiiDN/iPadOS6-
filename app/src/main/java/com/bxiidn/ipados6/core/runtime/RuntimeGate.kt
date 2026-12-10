@@ -21,8 +21,13 @@ data class GateInput(
     val engineSelfTest: Status = Status.UNTESTED,
     /** Last boot of the engine's test kernel on this device. */
     val engineBootTest: Status = Status.UNTESTED,
-    /** The installed system has a hosted kernel collection (imageset/kernel.kc) built for its board. */
+    /** The installed system has a hosted kernel collection (kernel/kernel.kc or imageset/kernel.kc) built for its board. */
     val kernelCollection: Boolean = false,
+    /** The installed system has an image set oneios-tool built and verified (imageset/manifest.json). */
+    val imageSet: Boolean = false,
+    /** Last gpuctl run on this device (status, summary). */
+    val gpuStatus: Status = Status.UNTESTED,
+    val gpuSummary: String = "",
 )
 
 object RuntimeGate {
@@ -62,7 +67,8 @@ object RuntimeGate {
                 "kernel-collection", "Kernel collection hosted (kernel.kc)",
                 if (i.kernelCollection) Status.VERIFIED else Status.FAILED,
                 if (i.kernelCollection) "imageset/kernel.kc ada untuk sistem ini."
-                else "Belum ada kernel XNU hosted yang di-prelink untuk ${i.system?.board?.ifEmpty { null } ?: i.profile.board ?: "board ini"}. Kit kernel iPad belum dibangun.",
+                else if (i.system == null) "Pasang firmware dulu; kernel.kc dibuat di tablet dari kit kernel rilis dan kernelcache firmware."
+                else "Belum dibuat untuk ${i.system.board.ifEmpty { "board ini" }}: Installed Systems > Siapkan kernel (prelink).",
             )
         )
 
@@ -82,7 +88,8 @@ object RuntimeGate {
                 cpu.hasPac -> GateCheck("cpu-pac", "Pointer authentication (PAC)", Status.VERIFIED, "CPU ini punya PAC (${cpu.isa}).")
                 else -> GateCheck(
                     "cpu-pac", "Pointer authentication (PAC)", Status.PARTIAL,
-                    "CPU ini ${cpu.isa}. Userland arm64e Apple memakai instruksi PAC; tanpa PAC perlu emulasi non-pac-emu di engine (lebih lambat, belum diuji di SM8250).",
+                    "CPU ini ${cpu.isa}. Kernel dan userland arm64e jalan lewat non-pac-emu=1 (emulasi SIGILL + penulisan ulang 1:1 ke ARMv8.0); uji mandiri engine di tablet ini " +
+                        (if (i.engineSelfTest == Status.VERIFIED) "lulus." else "belum lulus.") + " Lebih lambat dari PAC asli.",
                 )
             }
         )
@@ -107,25 +114,34 @@ object RuntimeGate {
             }
         )
 
-        val kgsl = i.host?.kgsl
-        val memfdImport = kgsl?.importMemfd
+        // The GPU: on 4.19 KGSL refuses memfd pages (no udmabuf, no dma_heap, no VBO), so xnuhost's renderer is KGSL SVM
+        // (the GPU's buffers in host memory mapped at the same address for CPU and GPU, USE_CPU_MAP). gpuctl proves that
+        // route on this device; a GPU that fails never blocks a start (the guest then composites on the CPU).
         add(
             when {
-                kgsl == null -> GateCheck("kgsl-hostptr", "GPU memakai RAM guest (KGSL host pointer)", Status.UNTESTED, "Belum diukur.")
-                !kgsl.open -> GateCheck("kgsl-hostptr", "GPU memakai RAM guest (KGSL host pointer)", Status.FAILED, "/dev/kgsl-3d0 tidak bisa dibuka: ${kgsl.error}")
-                memfdImport?.ok == true -> GateCheck(
-                    "kgsl-hostptr", "GPU memakai RAM guest (KGSL host pointer)", Status.VERIFIED,
-                    "KGSL menerima pointer ke memfd yang deskriptornya masih terbuka (kernel ${kernel?.release}).",
-                )
-                memfdImport != null -> GateCheck(
-                    "kgsl-hostptr", "GPU memakai RAM guest (KGSL host pointer)", Status.FAILED,
-                    "KGSL menolak memfd: ${memfdImport.error}" +
-                        (if (kgsl.importAnon?.ok == true) " (memori anonim diterima)." else ".") +
-                        " Jalur langsung butuh kernel 5.10+; alternatifnya renderer KGSL SVM OneiOS (salinan, lebih lambat).",
-                )
-                else -> GateCheck("kgsl-hostptr", "GPU memakai RAM guest (KGSL host pointer)", Status.UNTESTED, "Uji impor tidak berjalan.")
+                i.gpuStatus == Status.VERIFIED -> GateCheck("gpu", "Renderer GPU (Adreno lewat KGSL)", Status.VERIFIED, i.gpuSummary)
+                i.gpuStatus == Status.UNTESTED -> GateCheck("gpu", "Renderer GPU (Adreno lewat KGSL)", Status.UNTESTED, "Belum diuji: Engine & Boot Log > Cek GPU.")
+                else -> GateCheck("gpu", "Renderer GPU (Adreno lewat KGSL)", Status.PARTIAL, "gpuctl: ${i.gpuSummary}. iPadOS tetap bisa jalan dengan komposisi CPU.")
             }
         )
+        val kgsl = i.host?.kgsl
+        if (kgsl?.importMemfd != null && kgsl.importMemfd.ok != true) {
+            add(
+                GateCheck(
+                    "kgsl-hostptr", "KGSL host pointer ke RAM guest (memfd)", Status.PARTIAL,
+                    "Ditolak kernel ${kernel?.release ?: ""} (${kgsl.importMemfd.error}); tidak dipakai: renderer KGSL SVM tidak membutuhkannya.",
+                )
+            )
+        }
+        kernel?.maxMapCount?.let { mm ->
+            val n = mm.trim().toLongOrNull()
+            add(
+                GateCheck(
+                    "max-map-count", "vm.max_map_count", if (n != null && n >= 1_048_576) Status.VERIFIED else Status.PARTIAL,
+                    if (n != null && n >= 1_048_576) "$n." else "${mm.ifBlank { "tidak terbaca" }}: tidak bisa dinaikkan tanpa root. xnuhost menunda dan memangkas mapping tugas (map-defer, task-trim) agar tidak habis.",
+                )
+            )
+        }
 
         val vk = i.host?.vulkan
         add(
@@ -171,14 +187,17 @@ object RuntimeGate {
                 else -> GateCheck("firmware", "Firmware terpasang", Status.VERIFIED, "${sys.members.size} komponen terverifikasi.")
             }
         )
-        if (sys != null && sys.encryptedMembers.isNotEmpty()) {
-            add(
-                GateCheck(
-                    "aea", "Image OS terenkripsi (AEA)", Status.FAILED,
-                    "${sys.encryptedMembers.size} image masih terenkripsi AEA. Kuncinya diambil dari server Apple; dekripsi belum diimplementasikan di build ini.",
+        add(
+            when {
+                sys == null -> GateCheck("image-set", "Image set (oneios-tool)", Status.FAILED, "Belum ada sistem terpasang.")
+                i.imageSet -> GateCheck("image-set", "Image set (oneios-tool)", Status.VERIFIED, "imageset/manifest.json ada; dibuat dan diverifikasi oneios-tool di tablet ini.")
+                else -> GateCheck(
+                    "image-set", "Image set (oneios-tool)", Status.FAILED,
+                    "Belum dibuat: Installed Systems > Buat image set (dekripsi AEA, volume APFS, seed Data, verifikasi)." +
+                        if (sys.encryptedMembers.isNotEmpty()) " ${sys.encryptedMembers.size} image AEA didekripsi di langkah itu." else "",
                 )
-            )
-        }
+            }
+        )
     }
 
     fun canStart(checks: List<GateCheck>) = checks.none { it.blocks }
