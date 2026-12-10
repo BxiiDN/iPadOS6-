@@ -386,7 +386,7 @@ class DiagnosticsRunner(private val context: Context, private val storageDir: Fi
 
     private fun inputDevices(): Inputs {
         val im = context.getSystemService(InputManager::class.java)
-        val devs = im.inputDeviceIds.mapNotNull { im.getInputDevice(it) }
+        val devs = im.inputDeviceIds.toList().mapNotNull { im.getInputDevice(it) }
         val kb = devs.filter { it.isExternal && it.keyboardType == InputDevice.KEYBOARD_TYPE_ALPHABETIC }
         val mouse = devs.filter { it.isExternal && (it.supportsSource(InputDevice.SOURCE_MOUSE) || it.supportsSource(InputDevice.SOURCE_TOUCHPAD)) }
         val stylus = devs.filter { it.supportsSource(InputDevice.SOURCE_STYLUS) || it.supportsSource(InputDevice.SOURCE_BLUETOOTH_STYLUS) }
