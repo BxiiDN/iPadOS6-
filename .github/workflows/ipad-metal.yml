@@ -1,0 +1,112 @@
+name: iPad Metal plug-in (xcode-27)
+
+# The guest GPU plug-in for iPadOS 27.0.1 iPad17,3 (24A446): OneiOS's `oneios-tool build guest metal` (Turnip for
+# Adreno through the KGSL renderer, metal2vulkan-rt, the NativeAdrenoMetal bundle and its GPU addon), built on
+# GitHub's macOS runner with the Xcode 27 image (its iPhoneOS SDK, clang, ld and codesign_allocate), linked first
+# against the guest's own iOS 27 stubs made from the iPad's SystemOS cache. The iPad's SystemOS is fetched and
+# decrypted on the runner only; it never leaves it. See engine/oneios-ipad/apply.py (6) for the iPad hooks file.
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Attach the plug-in to this release (empty: artifact only)"
+        required: false
+        default: ""
+      runner:
+        description: "xcode-27 or xcode-27-xlarge"
+        required: false
+        default: "xcode-27"
+
+permissions:
+  contents: write
+
+jobs:
+  metal:
+    runs-on: ${{ github.event.inputs.runner || 'xcode-27' }}
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+      - name: Xcode and the iPhoneOS SDK
+        run: |
+          set -x
+          sw_vers; uname -m; sysctl -n hw.ncpu hw.memsize; df -h /
+          xcodebuild -version
+          xcodebuild -showsdks
+          xcrun --sdk iphoneos --show-sdk-path
+          xcrun --sdk iphoneos --show-sdk-version
+          xcrun --sdk iphoneos --find clang; xcrun --sdk iphoneos --find ld
+          for t in python3 meson ninja cmake pkg-config bison flex rustc cargo brew; do printf '%s: ' $t; command -v $t || echo missing; done
+      - name: Build tools
+        run: |
+          brew install meson ninja bison flex pkg-config llvm 2>&1 | tail -3 || true
+          echo "$(brew --prefix bison)/bin" >> "$GITHUB_PATH"
+          echo "$(brew --prefix flex)/bin" >> "$GITHUB_PATH"
+          python3 -m pip install --break-system-packages --user mako packaging pyyaml 2>&1 | tail -1 || python3 -m pip install --user mako packaging pyyaml
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Pins
+        run: grep -v '^#' engine/pins.env >> "$GITHUB_ENV"
+      - name: OneiOS (pinned) with iPadOS6's changes
+        run: |
+          git init -q ext/OneiOS
+          git -C ext/OneiOS remote add origin "$ONEIOS_REPO"
+          git -C ext/OneiOS fetch -q --depth 1 origin "$ONEIOS_SHA"
+          git -C ext/OneiOS checkout -q FETCH_HEAD
+          python3 engine/oneios-ipad/apply.py ext/OneiOS
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ext/OneiOS/tools/oneios-tool -> target
+      - name: oneios-tool (macOS)
+        run: |
+          cargo build --release --manifest-path ext/OneiOS/tools/oneios-tool/Cargo.toml --target-dir ext/OneiOS/tools/oneios-tool/target
+          mkdir -p ext/OneiOS/out/bin && ln -sf "$PWD/ext/OneiOS/tools/oneios-tool/target/release/oneios-tool" ext/OneiOS/out/bin/oneios-tool
+          echo "ONEIOS_TOOL=$PWD/ext/OneiOS/tools/oneios-tool/target/release/oneios-tool" >> "$GITHUB_ENV"
+      - name: Sources (NativeMetal, metal2vulkan, mesa-droidvm) and their licenses
+        run: |
+          cd ext/OneiOS
+          sh scripts/setup/get-references.sh NativeMetal metal2vulkan mesa-droidvm
+          for d in NativeMetal metal2vulkan mesa-droidvm; do
+            echo "== $d $(git -C external/$d rev-parse HEAD)"
+            ls external/$d | grep -iE '^(license|copying|notice)' || echo "(no license file at the top)"
+            for f in external/$d/LICENSE* external/$d/COPYING*; do [ -f "$f" ] && head -5 "$f"; done
+          done
+      - name: The guest's iOS 27 stubs from the iPad17,3 SystemOS (fetched and decrypted on this runner only)
+        run: |
+          W=$RUNNER_TEMP/ipad; mkdir -p $W
+          "$ONEIOS_TOOL" image fetch profiles/ipados-27.0.1-iPad17,3.toml $W/in --only systemos -j 8 2>&1 | grep -v '% (' | tail -5
+          AEA=$(ls $W/in/*.dmg.aea)
+          "$ONEIOS_TOOL" image aea-decrypt --key-cache $W/keys --sha256 d5b4873d35c85f96eaafaa31c59602b485afe33b5067eff1af67ba31204cdb4a -j 4 "$AEA" $W/systemos.img 2>&1 | grep -v '% (' | tail -5
+          rm -f "$AEA"
+          cd ext/OneiOS && "$ONEIOS_TOOL" ios tbds --image $W/systemos.img --out out/ios27-tbd 2>&1 | tail -5
+          rm -rf $W out/ios27-cache
+          scripts/setup/ios-toolchain.sh 2>&1 | tail -3 || true
+      - name: Metal plug-in for iPad17,3 24A446
+        env:
+          ONEIOS_GUEST_DEVICE: iPad17,3
+        run: |
+          cd ext/OneiOS
+          "$ONEIOS_TOOL" build guest metal --build 24A446 --out "$PWD/out/metal-ipad" 2>&1 | tee "$RUNNER_TEMP/metal.log" | grep -vE '^\[[0-9]+/[0-9]+\]' | tail -120
+          test "${PIPESTATUS[0]}" = 0
+      - name: Package
+        run: |
+          set -e
+          cd ext/OneiOS/out/metal-ipad
+          ls -laR | head -60
+          cat NativeAdrenoMetal.bundle/oneios-target NativeAdrenoMetal.runtime 2>/dev/null || true
+          mkdir -p "$GITHUB_WORKSPACE/out/metal"
+          zip -qry "$GITHUB_WORKSPACE/out/metal/ipados6-metal-iPad17,3-24A446.zip" .
+          cd "$GITHUB_WORKSPACE/out/metal"
+          shasum -a 256 ipados6-metal-iPad17,3-24A446.zip | tee metal.sha256
+          cp "$RUNNER_TEMP/metal.log" .
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ipad-metal
+          path: |
+            out/metal
+            ${{ runner.temp }}/metal.log
+          if-no-files-found: ignore
+      - name: Attach to the release
+        if: github.event.inputs.release_tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ github.event.inputs.release_tag }}" out/metal/ipados6-metal-iPad17,3-24A446.zip out/metal/metal.sha256 --clobber

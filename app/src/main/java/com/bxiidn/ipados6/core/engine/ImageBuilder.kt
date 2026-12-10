@@ -93,6 +93,46 @@ class ImageBuilder(private val context: Context, private val engine: Engine, pri
         if (changed) file.writeText(rec.toString(2))
     }
 
+    private fun networkUp(): Boolean {
+        val cm = context.getSystemService(android.net.ConnectivityManager::class.java) ?: return false
+        val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
+        return caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+    }
+
+    private fun openSource(src: String): com.bxiidn.ipados6.core.zip.RandomSource = when {
+        src.startsWith("https://") -> com.bxiidn.ipados6.core.zip.HttpRangeSource(src, com.bxiidn.ipados6.core.catalog.CatalogRepository.USER_AGENT)
+        src.startsWith("content://") -> com.bxiidn.ipados6.core.zip.UriSource(context.contentResolver, android.net.Uri.parse(src))
+        else -> com.bxiidn.ipados6.core.zip.FileSource(File(src))
+    }
+
+    /**
+     * The profile's members that are not in INDIR, taken from the system's source (Apple's IPSW over HTTPS with the
+     * app's resolver and TLS, or the imported IPSW, offline) and checked by CRC-32; a partial member resumes. Members
+     * already there, and AEA images whose plain image is there, are not read again. Returns an error text or null.
+     */
+    private fun fillMissing(sys: InstalledSystem, members: Map<String, Pair<String, String>>, indir: File, log: (String) -> Unit): String? {
+        val missing = members.filter { (_, pm) ->
+            val name = pm.first.substringAfterLast('/')
+            !File(indir, name).isFile && !(name.endsWith(".aea") && File(indir, name.removeSuffix(".aea")).isFile)
+        }
+        if (missing.isEmpty()) { log("Semua komponen profil sudah ada di tablet."); return null }
+        if (sys.source.isBlank()) return "Sumber IPSW sistem ini tidak tercatat; impor IPSW lagi."
+        return runCatching {
+            openSource(sys.source).use { source ->
+                val dir = com.bxiidn.ipados6.core.zip.ZipDirectory.read(source)
+                for ((role, pm) in missing) {
+                    val m = dir[pm.first] ?: return@use "IPSW tidak punya ${pm.first} ($role)."
+                    val out = File(indir, pm.first.substringAfterLast('/'))
+                    log("Mengambil $role: ${m.name} (${m.size} byte)")
+                    val r = com.bxiidn.ipados6.core.zip.MemberExtractor.extract(dir, m, out)
+                    if (!r.crcOk) { out.delete(); return@use "${m.name}: CRC-32 tidak cocok." }
+                }
+                log("${missing.size} komponen diambil dan cocok CRC-32.")
+                null
+            }
+        }.getOrElse { "Mengambil komponen yang kurang gagal: ${it.message}" }
+    }
+
     suspend fun build(system: InstalledSystem, log: (String) -> Unit): Pair<Status, String> {
         if (!supports(system)) return Status.FAILED to "Belum ada profil image untuk ${system.build} ${system.board}."
         val kc = kernelKc(system.id).takeIf { it.isFile } ?: File(imageSet(system.id), "kernel.kc").takeIf { it.isFile }
@@ -103,9 +143,21 @@ class ImageBuilder(private val context: Context, private val engine: Engine, pri
         recordPlain(sys, members)
         val indir = inputs(sys.id)
 
-        log("Memeriksa komponen terhadap IPSW Apple dan mengambil yang kurang (root hash, Restore.plist)")
-        val fetch = engine.tool("image-fetch", listOf("image", "fetch", profile.path, indir.path, "-j", "4"), 0)
-        if (fetch.status != Status.VERIFIED) return Status.FAILED to "Pemeriksaan/unduhan komponen gagal: ${fetch.summary}"
+        // The members: oneios-tool checks them against Apple's IPSW and fetches what is missing; where it cannot (no
+        // network for it, a source that is a file the user imported), the app takes the missing members from the
+        // system's own source with its Kotlin reader (the installer's), and the build then runs from the folder alone.
+        val online = sys.source.startsWith("https://") && networkUp()
+        if (online) {
+            log("Memeriksa komponen terhadap IPSW Apple dan mengambil yang kurang (root hash)")
+            val fetch = engine.tool("image-fetch", listOf("image", "fetch", profile.path, indir.path, "-j", "4"), 3600)
+            if (fetch.status != Status.VERIFIED) {
+                log("oneios-tool image fetch: ${fetch.summary}. Komponen yang kurang diambil oleh aplikasi.")
+                fillMissing(sys, members, indir, log)?.let { return Status.FAILED to it }
+            }
+        } else {
+            log("Mode offline: komponen yang kurang diambil dari sumber sistem (${sys.source.substringAfterLast('/').take(60)})")
+            fillMissing(sys, members, indir, log)?.let { return Status.FAILED to it }
+        }
 
         // kernel.kc must not be inside the folder the build writes to
         val kcIn = File(systems.dir(sys.id), "kernel").apply { mkdirs() }

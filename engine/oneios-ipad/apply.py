@@ -394,3 +394,39 @@ patch("tools/oneios-tool/crates/oneios-image/src/transfer.rs", [
     ),
 ])
 print("iPadOS6 DNS fallback applied")
+
+# 6. The Metal plug-in for the iPad17,3 guest. OneiOS builds it for "iPhone18,2 <build>" and maps the upstream
+#    plug-in's QuartzCore addresses with userland/metal/hooks/<target>.json; upstream's addresses ARE the iPad17,3
+#    24A446 cache's (the iPhone file's "source"), so the iPad file keeps every upstream value. The guest device comes
+#    from ONEIOS_GUEST_DEVICE (iPad17,3), as for the root tweaks.
+import json as _json
+hooks_dir = os.path.join(root, "userland", "metal", "hooks")
+iphone = _json.load(open(os.path.join(hooks_dir, "iPhone18,2-24A446.json")))
+ipad = dict(iphone)
+ipad["target"] = "iPad17,3 24A446"
+ipad["cache_uuid"] = "not recorded (unused by the build): the iPad17,1-4 24A446 SystemOS cryptex's cache"
+ipad["source"] = ("iPadOS6: external/NativeMetal b0d6a07 NativeAdrenoMetalPlugin.mm, whose constants are the iPad17,3 "
+                  "24A446 cache's (OneiOS iPhone18,2-24A446.json 'source'): every value is upstream's")
+ipad["anchor"] = dict(iphone["anchor"], value=iphone["anchor"]["upstream"])
+ipad["replace"] = [dict(it, value=it["upstream"]) for it in iphone["replace"]]
+ipad["options"] = dict(iphone["options"], bool=[dict(o, value=o["upstream"]) for o in iphone["options"]["bool"]])
+# The scaler's two data words are OneiOS's (ScreenRecord.inc, only with oneios-screenrec=1): every other QuartzCore
+# data address of the iPhone cache is the iPad's + 0x4000, so these are taken as the iPhone's - 0x4000 [inferred];
+# the text words it checks before touching them are the same in both caches.
+sc = dict(iphone["scaler"])
+for k in ("token", "value"):
+    sc[k] = hex(int(sc[k], 16) - 0x4000)
+sc["what"] = sc["what"] + " [iPadOS6: iPhone's - 0x4000, inferred; used only with oneios-screenrec=1]"
+ipad["scaler"] = sc
+open(os.path.join(hooks_dir, "iPad17,3-24A446.json"), "w").write(_json.dumps(ipad, indent=2) + "\n")
+print("userland/metal/hooks/iPad17,3-24A446.json written")
+
+patch("tools/oneios-tool/crates/oneios-tool/src/build_guest.rs", [
+    (
+        '        format!("iPhone18,2 {}", self.id())\n',
+        '        // iPadOS6: the guest device the image is for (ONEIOS_GUEST_DEVICE, as the root tweaks take it)\n'
+        '        let device = std::env::var("ONEIOS_GUEST_DEVICE").unwrap_or_else(|_| "iPhone18,2".into());\n'
+        '        format!("{device} {}", self.id())\n',
+    ),
+])
+print("iPadOS6 Metal target applied")
