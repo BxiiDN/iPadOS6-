@@ -1,0 +1,25 @@
+name: Release notes
+# Refresh a published release's notes and its CHANGELOG/COMPATIBILITY assets from the branch.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag (for example v0.3.0-native)
+        required: true
+permissions:
+  contents: write
+jobs:
+  notes:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Edit release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          notes="docs/release-notes/${TAG}.md"
+          test -f "$notes"
+          gh release edit "$TAG" --notes-file "$notes"
+          gh release upload "$TAG" CHANGELOG.md COMPATIBILITY.md --clobber
