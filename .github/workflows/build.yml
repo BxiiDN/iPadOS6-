@@ -127,16 +127,27 @@ jobs:
 
       - name: Release key (from secrets, optional)
         env:
+          SIGNING_SEED: ${{ secrets.IPADOS6_SIGNING_SEED }}
           KEYSTORE_B64: ${{ secrets.IPADOS6_KEYSTORE_B64 }}
           KEYSTORE_PASSWORD: ${{ secrets.IPADOS6_KEYSTORE_PASSWORD }}
         run: |
-          if [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PASSWORD" ]; then
+          umask 077
+          if [ -n "$SIGNING_SEED" ]; then
+            # The permanent key, made again from the seed secret (ci/signing_key.py): same certificate every run.
+            python3 -c "import cryptography" 2>/dev/null || pip install -q cryptography
+            IPADOS6_SIGNING_SEED="$SIGNING_SEED" python3 ci/signing_key.py "$RUNNER_TEMP/release.p12" "$RUNNER_TEMP/release.pw"
+            PW=$(cat "$RUNNER_TEMP/release.pw"); echo "::add-mask::$PW"
+            echo "IPADOS6_KEYSTORE_FILE=$RUNNER_TEMP/release.p12" >> "$GITHUB_ENV"
+            echo "IPADOS6_KEYSTORE_PASSWORD=$PW" >> "$GITHUB_ENV"
+            echo "IPADOS6_SIGNED=release" >> "$GITHUB_ENV"
+          elif [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PASSWORD" ]; then
             echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.keystore"
             echo "IPADOS6_KEYSTORE_FILE=$RUNNER_TEMP/release.keystore" >> "$GITHUB_ENV"
             echo "IPADOS6_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
-            echo "Signing with the release key."
+            echo "IPADOS6_SIGNED=release" >> "$GITHUB_ENV"
           else
-            echo "::warning::No release key secret: the APK is signed with the debug key."
+            echo "::warning::No IPADOS6_SIGNING_SEED secret: the APK is signed with this run's debug key."
+            echo "IPADOS6_SIGNED=debug" >> "$GITHUB_ENV"
           fi
 
       - name: Unit tests
@@ -157,6 +168,8 @@ jobs:
           mkdir -p out/apk
           cp app/build/outputs/apk/release/app-release.apk "out/apk/iPadOS6-${IPADOS6_VERSION_NAME}-arm64-v8a.apk"
           (cd out/apk && sha256sum *.apk > SHA256SUMS.txt && cat SHA256SUMS.txt)
+          "$(ls -d "$ANDROID_HOME"/build-tools/* | tail -1)/apksigner" verify --print-certs out/apk/*.apk | grep -m1 "SHA-256" | sed 's/^/signing: /' | tee -a out/apk/SHA256SUMS.txt
+          cp COMPATIBILITY.md CHANGELOG.md out/apk/
 
       - uses: actions/upload-artifact@v4
         with:
@@ -172,8 +185,8 @@ jobs:
           NOTES="docs/release-notes/${RELEASE_TAG}.md"
           [ -f "$NOTES" ] || NOTES=CHANGELOG.md
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
-            gh release upload "$RELEASE_TAG" out/apk/*.apk out/apk/SHA256SUMS.txt --clobber
+            gh release upload "$RELEASE_TAG" out/apk/* --clobber
           else
-            gh release create "$RELEASE_TAG" out/apk/*.apk out/apk/SHA256SUMS.txt --target "$GITHUB_SHA" \
+            gh release create "$RELEASE_TAG" out/apk/* --verify-tag \
               --title "iPadOS6 ${RELEASE_TAG}" --notes-file "$NOTES" --prerelease
           fi
