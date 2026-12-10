@@ -62,14 +62,25 @@ class AppGraph(val context: Context) {
     val kernelPrep = com.bxiidn.ipados6.core.engine.KernelPrep(engine, File(paths.root, "kernel").apply { mkdirs() })
 
     val imageBuilder = com.bxiidn.ipados6.core.engine.ImageBuilder(context, engine, systems)
+    val gpuPlugin = com.bxiidn.ipados6.core.engine.GpuPlugin(java.io.File(context.filesDir, "gpu"))
+
+    /** The guest GPU plug-in's boot addon into the system's image set (GpuPlugin). */
+    suspend fun installGpuPlugin(system: InstalledSystem): String = withContext(Dispatchers.IO) {
+        val (st, msg) = gpuPlugin.install(runtime.imageSet(systems.dir(system.id))) { engine.live.add("iPadOS6: $it") }
+        engine.live.add("iPadOS6: plug-in GPU ${st.name}: $msg")
+        engine.live.flush()
+        msg
+    }
 
     /** The image set for an installed system, made on this tablet with oneios-tool (ImageBuilder). */
     suspend fun buildImage(system: InstalledSystem): String = withContext(Dispatchers.IO) {
         val (st, msg) = runCatching { imageBuilder.build(system) { engine.live.add("iPadOS6: $it") } }
             .getOrElse { Status.FAILED to (it.message ?: it.javaClass.simpleName) }
         engine.live.add("iPadOS6: image set ${st.name}: $msg")
+        val gpu = if (st == Status.VERIFIED) gpuPlugin.install(runtime.imageSet(systems.dir(system.id))) { engine.live.add("iPadOS6: $it") } else null
+        gpu?.let { engine.live.add("iPadOS6: plug-in GPU ${it.first.name}: ${it.second}") }
         engine.live.flush()
-        "Image set: $msg"
+        "Image set: $msg" + (gpu?.let { " Plug-in GPU: ${it.second}" } ?: "")
     }
 
     /** kernel.kc for an installed system, made on this tablet (KernelPrep). */
@@ -119,6 +130,7 @@ class AppGraph(val context: Context) {
             engineBootTest = engine.results.value["boot-test"]?.status ?: Status.UNTESTED,
             kernelCollection = system != null && runtime.hasKernelCollection(systems.dir(system.id)),
             imageSet = system != null && runtime.hasImageSet(systems.dir(system.id)),
+            gpuPlugin = system != null && gpuPlugin.installed(runtime.imageSet(systems.dir(system.id))),
             gpuStatus = engine.results.value["gpu"]?.status ?: Status.UNTESTED,
             gpuSummary = engine.results.value["gpu"]?.summary ?: "",
         )

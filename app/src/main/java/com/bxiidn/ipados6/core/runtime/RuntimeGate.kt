@@ -25,6 +25,8 @@ data class GateInput(
     val kernelCollection: Boolean = false,
     /** The installed system has an image set oneios-tool built and verified (imageset/manifest.json). */
     val imageSet: Boolean = false,
+    /** The image set carries the guest GPU plug-in's boot addon (kernel.kc.gpuaddon). */
+    val gpuPlugin: Boolean = false,
     /** Last gpuctl run on this device (status, summary). */
     val gpuStatus: Status = Status.UNTESTED,
     val gpuSummary: String = "",
@@ -123,6 +125,14 @@ object RuntimeGate {
                 i.gpuStatus == Status.UNTESTED -> GateCheck("gpu", "Renderer GPU (Adreno lewat KGSL)", Status.UNTESTED, "Belum diuji: Engine & Boot Log > Cek GPU.")
                 else -> GateCheck("gpu", "Renderer GPU (Adreno lewat KGSL)", Status.PARTIAL, "gpuctl: ${i.gpuSummary}. iPadOS tetap bisa jalan dengan komposisi CPU.")
             }
+        )
+        if (i.imageSet) add(
+            GateCheck(
+                "metal-plugin", "Plug-in GPU iPadOS (Metal → Vulkan → Turnip a650)",
+                Status.PARTIAL,
+                if (i.gpuPlugin) "Terpasang di image set (kernel.kc.gpuaddon); dipakai iPadOS bila renderer KGSL SVM jalan. Belum terbukti di tablet."
+                else "Belum terpasang: iPadOS menyusun layar dengan CPU dan poster wallpaper crash. Installed Systems > Pasang plug-in GPU.",
+            )
         )
         val kgsl = i.host?.kgsl
         if (kgsl?.importMemfd != null && kgsl.importMemfd.ok != true) {

@@ -60,11 +60,12 @@ jobs:
           cargo build --release --manifest-path ext/OneiOS/tools/oneios-tool/Cargo.toml --target-dir ext/OneiOS/tools/oneios-tool/target
           mkdir -p ext/OneiOS/out/bin && ln -sf "$PWD/ext/OneiOS/tools/oneios-tool/target/release/oneios-tool" ext/OneiOS/out/bin/oneios-tool
           echo "ONEIOS_TOOL=$PWD/ext/OneiOS/tools/oneios-tool/target/release/oneios-tool" >> "$GITHUB_ENV"
-      - name: Sources (NativeMetal, metal2vulkan, mesa-droidvm) and their licenses
+      - name: Sources (Droid-VM-UniXNU, NativeMetal, NativeAdreno, NativeMobileDisplay, AdrenoPM4, metal2vulkan, mesa-droidvm) and their licenses
         run: |
           cd ext/OneiOS
-          sh scripts/setup/get-references.sh NativeMetal metal2vulkan mesa-droidvm
-          for d in NativeMetal metal2vulkan mesa-droidvm; do
+          bash kernel/fetch.sh Droid-VM-UniXNU
+          sh scripts/setup/get-references.sh NativeMetal NativeAdreno NativeMobileDisplay AdrenoPM4 metal2vulkan mesa-droidvm
+          for d in Droid-VM-UniXNU NativeMetal NativeAdreno NativeMobileDisplay AdrenoPM4 metal2vulkan mesa-droidvm; do
             echo "== $d $(git -C external/$d rev-parse HEAD)"
             ls external/$d | grep -iE '^(license|copying|notice)' || echo "(no license file at the top)"
             for f in external/$d/LICENSE* external/$d/COPYING*; do if [ -f "$f" ]; then head -5 "$f"; fi; done
@@ -94,17 +95,17 @@ jobs:
           ls -laR | head -60
           cat NativeAdrenoMetal.bundle/oneios-target NativeAdrenoMetal.runtime 2>/dev/null || true
           mkdir -p "$GITHUB_WORKSPACE/out/metal"
-          zip -qry "$GITHUB_WORKSPACE/out/metal/ipados6-metal-iPad17,3-24A446.zip" .
+          zip -qry "$GITHUB_WORKSPACE/out/metal/ipados6-metal-iPad17-3-24A446.zip" .
           cd "$GITHUB_WORKSPACE/out/metal"
           # metal2vulkan is GPL-2.0+/GPL-3.0/LGPL-3.0 (at the user's choice) and parts of Mesa GPL-2.0: the plug-in goes out with
           # its corresponding source (the three pinned sources and OneiOS's tree with iPadOS6's changes, as built)
           O="$GITHUB_WORKSPACE/ext/OneiOS"
           mkdir -p src
-          for d in NativeMetal metal2vulkan mesa-droidvm; do git -C "$O/external/$d" archive --format=tar.gz -o "$PWD/src/$d-$(git -C "$O/external/$d" rev-parse --short=12 HEAD).tar.gz" HEAD; done
+          for d in Droid-VM-UniXNU NativeMetal NativeAdreno NativeMobileDisplay AdrenoPM4 metal2vulkan mesa-droidvm; do git -C "$O/external/$d" archive --format=tar.gz -o "$PWD/src/$d-$(git -C "$O/external/$d" rev-parse --short=12 HEAD).tar.gz" HEAD; done
           (cd "$O" && git diff > "$GITHUB_WORKSPACE/out/metal/src/oneios-ipados6-changes.diff"; git ls-files --others --exclude-standard userland runtime tools | tar czf "$GITHUB_WORKSPACE/out/metal/src/oneios-ipados6-new-files.tar.gz" -T -)
           printf 'OneiOS %s (MIT) with iPadOS6 engine/oneios-ipad/apply.py; NativeMetal (MIT), metal2vulkan (GPL-2.0-or-later / GPL-3.0 / LGPL-3.0), Mesa (MIT, parts GPL-2.0).\nBuilt with Xcode %s, iPhoneOS SDK %s.\n' "$ONEIOS_SHA" "$(xcodebuild -version | head -1 | cut -d' ' -f2)" "$(xcrun --sdk iphoneos --show-sdk-version)" > src/README.txt
-          zip -qr ipados6-metal-sources-iPad17,3-24A446.zip src
-          shasum -a 256 ipados6-metal-iPad17,3-24A446.zip ipados6-metal-sources-iPad17,3-24A446.zip | tee metal.sha256
+          zip -qr ipados6-metal-sources-iPad17-3-24A446.zip src
+          shasum -a 256 ipados6-metal-iPad17-3-24A446.zip ipados6-metal-sources-iPad17-3-24A446.zip | tee metal.sha256
           cp "$RUNNER_TEMP/metal.log" .
       - uses: actions/upload-artifact@v4
         if: always()
@@ -118,4 +119,4 @@ jobs:
         if: github.event.inputs.release_tag != ''
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "${{ github.event.inputs.release_tag }}" out/metal/ipados6-metal-iPad17,3-24A446.zip out/metal/ipados6-metal-sources-iPad17,3-24A446.zip out/metal/metal.sha256 --clobber
+        run: gh release upload "${{ github.event.inputs.release_tag }}" out/metal/ipados6-metal-iPad17-3-24A446.zip out/metal/ipados6-metal-sources-iPad17-3-24A446.zip out/metal/metal.sha256 --clobber
