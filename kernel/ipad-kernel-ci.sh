@@ -47,20 +47,24 @@ for r in "$P/pairs-24A446.json" "$P/stubs-24A446.json" "$P/reviewed-24A446-v54.j
 done
 "$T" prelink port --from "$W/v54.macho" --to "$W/ipad17.macho" "${args[@]}" \
   --map "$W/port-map.json" --report "$OUT/reports/port-report.json" 2>&1 | tee "$OUT/reports/port.log"
-# 2b. Class layouts read again from ipad17 (the same commands that wrote 24A446's v54 files).
-"$T" prelink classes --xnuprelink external/XnuPrelink --kernelcache "$W/ipad17.macho" --out "$W/ported/$P/classes-24A446-v54.json" \
+# 2b. Class layouts read again from ipad17 (the same commands that wrote 24A446's v54 files). The "linked" addresses
+# need the collection slide; it is fixed by the link addresses (kernel 0xfffffff007004000, kernelcache
+# 0xfffffe0007004000): 0x1f000000000, as in v54 and 24B156. Step 4 checks it against the real prelink report.
+SLIDE=0x1f000000000
+echo "{\"collection_slide\": \"$SLIDE\"}" > "$W/slide-report.json"
+"$T" prelink classes --xnuprelink external/XnuPrelink --kernelcache "$W/ipad17.macho" --prelink-report "$W/slide-report.json" --out "$W/ported/$P/classes-24A446-v54.json" \
   IOAESAccelerator IOCryptoAccelerator IOMobileFramebufferLegacy IOHIDDevice IOSurface IOGPUDevice IOGPU AGXAccelerator \
   IOAcceleratorES IOGPUDeviceUserClient AGXDeviceUserClient 2>&1 | tee -a "$OUT/reports/port.log"
 "$T" prelink classes --xnuprelink external/XnuPrelink --kernelcache "$W/ipad17.macho" \
   --out "$W/ported/$H/aes/IOAESAccelerator-24A446-v54.json" IOAESAccelerator 2>&1 | tee -a "$OUT/reports/port.log"
 "$T" prelink classes --xnuprelink external/XnuPrelink --kernelcache "$W/ipad17.macho" \
   --out "$W/ported/$H/gpu/IOAcceleratorES-24A446-v54.json" IOAcceleratorES 2>&1 | tee -a "$OUT/reports/port.log"
-# 2c. HID and network layouts: carried over (each is one class record); the display from Droid-VM's own iPad fixture.
-for r in "$H/hid/IOHIDDevice-24A446-v54.json" "$H/net/IONetworking-24A446-v54.json"; do
-  "$T" prelink port --from "$W/v54.macho" --to "$W/ipad17.macho" --record "$r=$W/ported/$r" 2>&1 | tee -a "$OUT/reports/port.log" \
-    || echo "port of $r failed (kept for review)" | tee -a "$OUT/reports/port.log"
-done
+# 2c. HID and network layouts read again from ipad17; the display from Droid-VM's own iPad fixture.
 bash kernel/fetch.sh UniXNU-droidvm 2>&1 | tail -2 || true
+"$T" kernel layout hid --kernelcache "$W/ipad17.macho" --prelink-report "$W/slide-report.json" --xnuprelink external/XnuPrelink \
+  --out "$W/ported/$H/hid/IOHIDDevice-24A446-v54.json" 2>&1 | tee -a "$OUT/reports/port.log"
+"$T" kernel layout net --kernelcache "$W/ipad17.macho" --prelink-report "$W/slide-report.json" --xnuprelink external/XnuPrelink \
+  --out "$W/ported/$H/net/IONetworking-24A446-v54.json" 2>&1 | tee -a "$OUT/reports/port.log"
 FIX=$(ls external/UniXNU-droidvm/ipados27/scripts/legacy-display-24A446.json out/kernel-hosted*/unixnu/feeds/*/ipados27/scripts/legacy-display-24A446.json 2>/dev/null | head -1 || true)
 if [ -n "$FIX" ]; then
   "$T" kernel port-legacy-display --kernelcache "$W/ipad17.macho" --fixture "$FIX" \
@@ -87,7 +91,12 @@ env BUILD=24A446 KERNEL="$SRC/$K/xnu.macho" KERNELCACHE="$W/ipad17.macho" bash k
 rc=${PIPESTATUS[0]}
 set -e
 KC=out/kernel/24A446
-for f in kernel.kc.build.json kernel.kc.binds.json; do [ -f "$KC/$f" ] && cp "$KC/$f" "$OUT/reports/"; done
+for f in kernel.kc.build.json kernel.kc.binds.json kernel.kc.prelink.json; do [ -f "$KC/$f" ] && cp "$KC/$f" "$OUT/reports/"; done
+if [ -f "$KC/kernel.kc.prelink.json" ]; then
+  real=$(python3 -c "import json,sys; print(json.load(open(sys.argv[1]))['collection_slide'])" "$KC/kernel.kc.prelink.json")
+  echo "collection slide: assumed $SLIDE, prelink report $real" | tee -a "$OUT/reports/prelink.log"
+  [ "$((real))" = "$((SLIDE))" ] || { echo "the slide differs: the class records' linked addresses are wrong"; exit 1; }
+fi
 [ -f "$KC/kernel.kc" ] && sha256sum "$KC/kernel.kc" | tee "$OUT/reports/kernel.kc.sha256"
 echo "prelink exit $rc" | tee -a "$OUT/reports/prelink.log"
 exit $rc
