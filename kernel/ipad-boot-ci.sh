@@ -66,4 +66,4 @@ open(sys.argv[2], "w").write("\n".join(out) + "\n")
 print("\n".join(out))
 PY
 tail -60 "$LOG"
-rm -rf "$W"
+rm -rf "${W:?}"/* 2>/dev/null || true

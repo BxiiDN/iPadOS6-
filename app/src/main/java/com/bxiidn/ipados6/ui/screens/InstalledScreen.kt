@@ -132,6 +132,7 @@ fun InstalledScreen(graph: AppGraph, wide: Boolean) {
                                 StartResult.Started -> Unit
                             }
                         }
+                        ctx.startActivity(android.content.Intent(ctx, com.bxiidn.ipados6.SessionActivity::class.java).putExtra(com.bxiidn.ipados6.SessionActivity.EXTRA_SYSTEM, s.id))
                         toast(ctx, "Sesi dimulai. Log boot ada di Engine & Boot Log.")
                     }
                 },
@@ -235,6 +236,7 @@ private fun SystemCard(
     onImage: () -> Unit,
     onPrepareAll: () -> Unit,
 ) {
+    val ctx = LocalContext.current
     val p = LocalPalette.current
     val usage = remember(s, refreshKey) { graph.systems.usage(s.id) }
     val engineBusy by graph.engine.running.collectAsStateWithLifecycle()
@@ -252,6 +254,9 @@ private fun SystemCard(
         Spacer(Modifier.height(14.dp))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             ActionButton("Start iPadOS", onStart, Glyphs.Play, ButtonKind.Primary)
+            ActionButton("Layar iPadOS", {
+                ctx.startActivity(android.content.Intent(ctx, com.bxiidn.ipados6.SessionActivity::class.java).putExtra(com.bxiidn.ipados6.SessionActivity.EXTRA_SYSTEM, s.id))
+            }, Glyphs.Play, enabled = session == SessionState.RUNNING)
             ActionButton("Shutdown", { graph.runtime.stop() }, Glyphs.Power, enabled = session == SessionState.RUNNING)
             ActionButton("Restart", { graph.restartSystem(s) }, Glyphs.Restart, enabled = session == SessionState.RUNNING)
             ActionButton("Force stop", { graph.engine.stop() }, Glyphs.Stop, ButtonKind.Danger, enabled = session != SessionState.STOPPED)

@@ -5,7 +5,8 @@ add_library(ipados6native SHARED
     jni_entry.cpp
     cpu_probe.cpp
     kgsl_probe.cpp
-    vulkan_probe.cpp)
+    vulkan_probe.cpp
+    display_bridge.cpp)
 
 target_compile_options(ipados6native PRIVATE -O2 -fvisibility=hidden)
 target_link_libraries(ipados6native android log dl)

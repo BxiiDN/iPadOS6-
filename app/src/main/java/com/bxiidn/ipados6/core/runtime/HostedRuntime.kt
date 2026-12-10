@@ -30,6 +30,22 @@ class HostedRuntime(private val context: Context, private val engine: Engine) {
 
     /** The image set xnuhost boots: systems/<id>/imageset (kernel.kc, the disks and manifest.json). */
     fun imageSet(systemDir: File) = File(systemDir, "imageset")
+
+    /** The session folder: internal storage (unix sockets and FIFOs work there; not in the external files dir). */
+    fun sessionDir(system: InstalledSystem) = File(context.filesDir, "sessions/${system.id}")
+    fun displaySocket(system: InstalledSystem) = File(sessionDir(system), "display.sock")
+    fun inputFifo(system: InstalledSystem) = File(sessionDir(system), "input.txt.live")
+
+    /** input.txt (the axes, then `follow`) and its FIFO, made fresh for each session. */
+    private fun prepareInput(system: InstalledSystem): File {
+        val dir = sessionDir(system).apply { mkdirs() }
+        val script = File(dir, "input.txt")
+        script.writeText(com.bxiidn.ipados6.core.session.LiveInput.script())
+        val fifo = inputFifo(system)
+        fifo.delete()
+        runCatching { android.system.Os.mkfifo(fifo.path, 0x180) } // 0600
+        return script
+    }
     fun hasKernelCollection(systemDir: File) = File(imageSet(systemDir), "kernel.kc").isFile || File(systemDir, "kernel/kernel.kc").isFile
     fun hasImageSet(systemDir: File) = File(imageSet(systemDir), "manifest.json").isFile && File(imageSet(systemDir), "kernel.kc").isFile
 
@@ -44,12 +60,14 @@ class HostedRuntime(private val context: Context, private val engine: Engine) {
         return listOf(
             "--image", imageSet(systemDir).absolutePath,
             "--data", File(systemDir, "data").absolutePath,
-            "--session", File(systemDir, "session").apply { mkdirs() }.absolutePath,
+            "--session", sessionDir(system).apply { mkdirs() }.absolutePath,
             "--session-abi", "1",
             "--cpus", cpus.toString(),
             "--ram", if (ramMb <= 0) "auto" else "${ramMb}M",
             "--display", "shm", "--width", w.toString(), "--height", h.toString(), "--hz", refreshHz.toString(), "--scale", "2",
             "--host-device", "auto", "--hw-backend", "treble",
+            // touch, pen and keys come from the app's view (LiveInput), not /dev/input, which an app cannot open
+            "--no-input", "--input-script", prepareInput(system).absolutePath, "--set", "pen=auto",
             "--set", "session-mode=hosted",
             // An arm64e kernel on a CPU without PAC: xnuhost refuses it under non-pac-emu=auto and runs it under 1
             // (software SIGILL emulation and the 1:1 ARMv8.0 rewrite: OneiOS session/board.rs).

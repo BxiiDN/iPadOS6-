@@ -88,5 +88,5 @@ print(json.dumps(pins, indent=1))
 print(len(files), "files in the set")
 PY
 du -sh "$SET" | tee -a "$OUT/disk.txt"
-if [ "${KEEP_SET:-0}" != 1 ]; then rm -rf "$W"; fi
+if [ "${KEEP_SET:-0}" != 1 ]; then rm -rf "${W:?}"/* "$W"/.[!.]* 2>/dev/null || true; fi
 echo "ipad image: ok"

@@ -4,11 +4,18 @@ import android.content.Context
 import java.io.File
 
 /**
- * Where the app keeps things. Large files (IPSWs, firmware, disks) live in the app's external files directory on the
- * internal storage, so Android removes them with the app and no storage permission is needed.
+ * Where the app keeps things. Large files (IPSWs, firmware, image sets, disks) live in the app's private internal
+ * storage (files/data, the same /data partition as before), so Android removes them with the app, no storage
+ * permission is needed, and what the engine needs works there: hard links (the image set links the volumes instead of
+ * copying 17 GB), unix sockets (the session's display.sock) and FIFOs (the live input). The external files directory
+ * (FUSE) has none of these; a tablet that already has systems there keeps using it.
  */
 class Paths(context: Context) {
-    private val big: File = context.getExternalFilesDir(null) ?: context.filesDir
+    private val legacy: File? = context.getExternalFilesDir(null)?.takeIf { File(it, "systems").list()?.isNotEmpty() == true }
+    private val big: File = legacy ?: File(context.filesDir, "data").apply { mkdirs() }
+    /** The session folders (display.sock, input FIFO): always internal, whatever [big] is. */
+    val sessions: File = File(context.filesDir, "sessions").apply { mkdirs() }
+    val legacyExternal: Boolean get() = legacy != null
     val root: File = big
     val downloads: File = File(big, "downloads").apply { mkdirs() }
     val systems: File = File(big, "systems").apply { mkdirs() }

@@ -71,6 +71,8 @@ jobs:
           git -C ext/OneiOS fetch -q --depth 1 origin "$ONEIOS_SHA"
           git -C ext/OneiOS checkout -q FETCH_HEAD
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-unknown-none
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: |

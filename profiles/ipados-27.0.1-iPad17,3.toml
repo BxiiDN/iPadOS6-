@@ -1,8 +1,7 @@
 schema = 1
 # iPadOS6 build profile (OneiOS image format 1, docs/image-format.md "Profile"): iPadOS 27.0.1 (24A446) for iPad17,3
 # (j820ap). Members, sizes, CRC-32 and BuildManifest digests read from Apple's IPSW by kernel/ipad_profile.py (HTTP Range,
-# no download). The AEA images' sha256 and plain_sha256 are pinned once a whole fetch and decryption gave them
-# (.github/workflows/ipad-image.yml); until then the archive's own authentication at decryption is the check.
+# no download). The AEA images' sha256 and plain_sha256 from whole fetches and decryptions (ipad-image.yml).
 # Nothing of Apple's is in this file: names, sizes and hashes only.
 
 [os]
@@ -34,6 +33,10 @@ size = 8254390272
 crc32 = "9c6d76c3"
 aea = true
 buildmanifest_digest = "c7fe55f97d327c22f0912a044d76eae97f70feb56c9b9d6643f311b6a22e0efd95c24ecbc5905fd3fca0fe91e41fc460"
+# sha256: the encrypted member; plain_sha256: the decrypted image (9,613,344,768 bytes). Pinned 2026-12-10 from two
+# fetches from Apple and two decryptions on two runners (x86-64 and arm64, ipad-image.yml run 48496779146): the same.
+sha256 = "ada8410520eefa0b4dfda5f8881a7a3a6c908f7705c734837b6a9c1ef267ebdd"
+plain_sha256 = "8a12cdad43f8f0d33dadcf01a800a560222baf40c05f71374c460ba57ba3a739"
 
 [[member]]
 role = "systemos"
@@ -43,6 +46,9 @@ size = 2348810240
 crc32 = "3929293c"
 aea = true
 buildmanifest_digest = "822e416b30098d7f4db9bac7bf855f1ceb396d20a40e683e6ab2fb786c7cc1d0e05cd509d4969f9c73ad775fc08e3571"
+# the decrypted image: 6,016,729,088 bytes; pinned as above
+sha256 = "ece368c2ad4c625abaa3b0e7afdcd6543d3863e06d9ad0fb717be8a09661bf36"
+plain_sha256 = "d5b4873d35c85f96eaafaa31c59602b485afe33b5067eff1af67ba31204cdb4a"
 
 [[member]]
 role = "app"

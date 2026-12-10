@@ -131,3 +131,115 @@ else:
     open(HD, "w").write(s)
     print(f"host_device.rs: xiaomi-pad-6 added ({n + 1} rows)")
 print("iPadOS6 overlay applied")
+
+# 4. A live input channel for an app with no access to /dev/input (hosted, no root): input_script's `follow` step
+#    reads more script lines (ev, syn, pen-ev, pen-syn, key, tap ...) from <script>.live, a FIFO the app writes as
+#    the user touches its view. The axes come from the script's abs lines, as for a scripted device.
+LIVE_FN = r'''
+/// iPadOS6: where `follow` reads from (the script's path + ".live").
+static LIVE: Mutex<Option<String>> = Mutex::new(None);
+
+/// iPadOS6: the `follow` step: script lines from a FIFO, run as they arrive until xnuhost stops. Opened non-blocking,
+/// so a stop never waits on a reader and no writer is needed yet; read every 2 ms while lines come, 8 ms when idle.
+fn follow_live(
+    source: &mut input::Source<InputDev>,
+    pen: &mut Option<pen::Source<InputDev>>,
+    running: &AtomicBool,
+    hz: u64,
+) {
+    use std::io::Read;
+    use std::os::unix::fs::OpenOptionsExt;
+    let Some(path) = LIVE.lock().unwrap_or_else(|e| e.into_inner()).clone() else { return };
+    let mut f = match std::fs::OpenOptions::new().read(true).custom_flags(0o4000).open(&path) {
+        Ok(f) => f,
+        Err(e) => {
+            loge!("input live {}: {}", path, xh_core::sys::error_text(&e));
+            return;
+        }
+    };
+    logi!("input live: following {}", path);
+    let (mut buf, mut chunk, mut idle, mut tracking, mut lines) = (Vec::<u8>::new(), [0u8; 4096], 0u32, 0i64, 0u64);
+    while running.load(Ordering::Acquire) {
+        match f.read(&mut chunk) {
+            Ok(n) if n > 0 => {
+                buf.extend_from_slice(&chunk[..n]);
+                idle = 0;
+            }
+            Ok(_) => {
+                idle = idle.saturating_add(1);
+                std::thread::sleep(Duration::from_millis(if idle > 500 { 8 } else { 2 }));
+                continue;
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock || e.kind() == std::io::ErrorKind::Interrupted => {
+                idle = idle.saturating_add(1);
+                std::thread::sleep(Duration::from_millis(if idle > 500 { 8 } else { 2 }));
+                continue;
+            }
+            Err(e) => {
+                loge!("input live {}: {}", path, xh_core::sys::error_text(&e));
+                return;
+            }
+        }
+        while let Some(nl) = buf.iter().position(|&b| b == b'\n') {
+            let line: Vec<u8> = buf.drain(..=nl).collect();
+            let text = String::from_utf8_lossy(&line);
+            let row = text.trim();
+            if row.is_empty() || row.starts_with('#') {
+                continue;
+            }
+            let (directive, args) = row.split_once([' ', '\t']).unwrap_or((row, ""));
+            let mut out = Steps(Vec::new());
+            if !numbers(args, 9).is_some_and(|v| parse_line(directive, &v, &mut tracking, &mut out)) {
+                continue;
+            }
+            lines += 1;
+            if lines == 1 {
+                logi!("input live: first line from the app");
+            }
+            for s in out.0 {
+                match s {
+                    Step::Event { pen: is_pen, kind, code, value } => {
+                        let now_ns = monotonic_ns();
+                        let ev = [Event::new(now_ns, kind, code, value)];
+                        if is_pen {
+                            if let Some(p) = pen.as_mut() {
+                                p.feed(&ev, now_ns);
+                            }
+                        } else {
+                            source.feed(&ev, now_ns, crate::cpu::guest_counter(), hz);
+                        }
+                    }
+                    Step::Wait(ms) => sleep_ms(ms as i64, running),
+                    _ => {}
+                }
+            }
+        }
+    }
+}
+'''
+patch("runtime/xnuhost/src/input_script.rs", [
+    (
+        "    /// The steps after `ready` again: forever (None) or N more times.\n    Repeat(Option<i32>),\n}",
+        "    /// The steps after `ready` again: forever (None) or N more times.\n    Repeat(Option<i32>),\n"
+        "    /// iPadOS6: from here on, lines from <script>.live as they come (follow_live).\n    Follow,\n}",
+    ),
+    (
+        '        "ready" if c == 0 => out.0.push(Step::Ready),\n',
+        '        "ready" if c == 0 => out.0.push(Step::Ready),\n        "follow" if c == 0 => out.0.push(Step::Follow),\n',
+    ),
+    (
+        "    *LOADED.lock().unwrap_or_else(|e| e.into_inner()) = Some(Loaded { path: path.to_owned(), steps: Arc::new(steps) });\n",
+        "    *LIVE.lock().unwrap_or_else(|e| e.into_inner()) = Some(format!(\"{path}.live\")); // iPadOS6\n"
+        "    *LOADED.lock().unwrap_or_else(|e| e.into_inner()) = Some(Loaded { path: path.to_owned(), steps: Arc::new(steps) });\n",
+    ),
+    (
+        "            Step::Wait(ms) => sleep_ms(ms as i64, &running),\n",
+        "            Step::Wait(ms) => sleep_ms(ms as i64, &running),\n"
+        "            Step::Follow => follow_live(&mut source, &mut pen, &running, hz), // iPadOS6\n",
+    ),
+    (
+        "fn sleep_ms(mut ms: i64, running: &AtomicBool) {\n",
+        LIVE_FN.lstrip("\n") + "\nfn sleep_ms(mut ms: i64, running: &AtomicBool) {\n",
+    ),
+])
+print("iPadOS6 live input applied")
