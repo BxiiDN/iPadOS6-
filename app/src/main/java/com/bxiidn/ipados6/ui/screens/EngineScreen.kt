@@ -133,7 +133,13 @@ fun EngineScreen(graph: AppGraph, wide: Boolean) {
                         when {
                             running == kind -> "sedang berjalan…"
                             r == null -> "belum dijalankan"
-                            else -> "${r.summary} · ${r.millis / 1000.0} s · ${dateText(r.startedAt)}"
+                            else -> {
+                                // image build decrypts the AEA images itself: a standalone decryption older than the
+                                // last image build says nothing about them any more
+                                val later = results["image-build"]?.takeIf { kind == "aea" && it.startedAt > r.startedAt }
+                                (if (later != null) "Hasil lama, sebelum image build ${dateText(later.startedAt)} (yang mendekripsi sendiri). " else "") +
+                                    "${r.summary} · ${r.millis / 1000.0} s · ${dateText(r.startedAt)}"
+                            }
                         },
                     )
                 }

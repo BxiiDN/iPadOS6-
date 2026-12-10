@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.1-native — 2026-12-11
+
+- **Perbaikan: "Buat image set" gagal di langkah /private/var** (`imagework/build/data/db/timezone/localtime: Permission denied`). Laporan Xiaomi Pad 6 (0.5.0) menunjukkan pengambilan komponen dan dekripsi AEA sudah berhasil. Yang gagal adalah salinan /private/var: isinya punya symbolic link, dan folder file eksternal (FUSE) menolak symlink. Folder kerja image build sekarang selalu di penyimpanan internal aplikasi; image set dan komponen tetap di tempatnya.
+- Baris "Dekripsi AEA terakhir" di Engine & Boot Log ditandai sebagai hasil lama bila ada image build sesudahnya (image build mendekripsi sendiri).
+
 ## 0.5.0-native — 2026-12-10
 
 Alpha eksperimental. **iPadOS belum di-boot di Xiaomi Pad 6 fisik.** Kernel.kc yang Anda buat di tablet tetap dipakai, tidak dibangun ulang.

@@ -20,6 +20,9 @@ import java.io.File
  * Nothing leaves the tablet. The set replaces systems/<id>/imageset only after oneios-tool verified it.
  */
 class ImageBuilder(private val context: Context, private val engine: Engine, private val systems: SystemStore) {
+    /** Always internal storage (symbolic links, unlike the external files folder); see [build]. */
+    fun workDir(id: String) = File(File(context.filesDir, "imagework"), id)
+
 
     val profileName = "ipados-27.0.1-iPad17,3.toml"
 
@@ -164,7 +167,11 @@ class ImageBuilder(private val context: Context, private val engine: Engine, pri
         val kcFile = File(kcIn, "kernel.kc")
         if (kc.absoluteFile != kcFile.absoluteFile) { kcFile.delete(); kc.renameTo(kcFile) }
         val out = File(systems.dir(sys.id), "imageset.new").apply { deleteRecursively() }
-        val work = File(systems.dir(sys.id), "imagework").apply { deleteRecursively(); mkdirs() }
+        // The work folder holds the copied /private/var, which has symbolic links (db/timezone/localtime and
+        // others): the external files folder (FUSE) refuses them with EACCES, so the work is always in internal
+        // storage, whatever holds the system. A work folder an older version left beside the system goes too.
+        File(systems.dir(sys.id), "imagework").deleteRecursively()
+        val work = workDir(sys.id).apply { deleteRecursively(); mkdirs() }
         log("oneios-tool image build: dekripsi AEA, volume APFS, /private/var, tweak iPad17,3, seed Data, manifest, verifikasi")
         val r = engine.tool(
             "image-build",
