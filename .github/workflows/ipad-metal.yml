@@ -88,6 +88,11 @@ jobs:
           cd ext/OneiOS
           "$ONEIOS_TOOL" build guest metal --build 24A446 --out "$PWD/out/metal-ipad" 2>&1 | tee "$RUNNER_TEMP/metal.log" | grep -vE '^\[[0-9]+/[0-9]+\]' | tail -120
           test "${PIPESTATUS[0]}" = 0
+      - name: What failed
+        if: failure()
+        run: |
+          grep -nE "error|Error|ERROR|fatal|not found|No such|undefined|FAILED" "$RUNNER_TEMP/metal.log" | grep -v "Werror\|-Wno-error" | head -80 | cut -c1-300
+          for f in $(find ext/OneiOS/out -name meson-log.txt 2>/dev/null | head -3); do echo "== $f"; tail -60 "$f" | cut -c1-300; done
       - name: Package
         run: |
           set -e
