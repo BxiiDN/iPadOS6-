@@ -151,6 +151,7 @@ class AppGraph(val context: Context) {
                     engine.selfTest()
                     engine.bootTest()
                     engine.gpuCheck()
+                    if (engine.oneiosTool.exists()) engine.toolCheck()
                 }
                 val report = DiagnosticsRunner(context, paths.root).run(h, gate(sys), KeyTest.result(), engine.results.value, engine.info)
                 diagFlow.value = report

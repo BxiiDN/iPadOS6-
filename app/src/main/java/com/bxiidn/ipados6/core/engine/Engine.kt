@@ -142,6 +142,17 @@ class Engine(private val context: Context, private val crashes: CrashStore) {
         }
     }
 
+    /** oneios-tool starts in the app sandbox and knows its AEA, image and prelink commands. */
+    suspend fun toolCheck(): EngineRun = run("tool", oneiosTool, listOf("--help"), 30) { lines, code ->
+        val needs = listOf("image", "prelink")
+        val missing = needs.filter { n -> lines.none { it.trimStart().startsWith(n) } }
+        when {
+            code == 0 && missing.isEmpty() -> Status.VERIFIED to "oneios-tool berjalan; perintah image dan prelink tersedia"
+            code == 0 -> Status.PARTIAL to "perintah tidak ada: ${missing.joinToString()}"
+            else -> Status.FAILED to describeExit(code)
+        }
+    }
+
     /** xnuhost --host-info: this device's row of the engine's host table. */
     suspend fun hostInfo(): EngineRun = run("host-info", xnuhost, listOf("--host-info", "--host-device", "auto"), 30) { lines, code ->
         if (code == 0) Status.VERIFIED to (lines.lastOrNull { it.isNotBlank() } ?: "") else Status.FAILED to describeExit(code)

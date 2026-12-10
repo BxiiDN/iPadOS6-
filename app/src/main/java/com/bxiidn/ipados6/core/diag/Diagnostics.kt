@@ -144,7 +144,7 @@ class DiagnosticsRunner(private val context: Context, private val storageDir: Fi
                 if (engineInfo.bundled) "OneiOS ${engineInfo.oneios?.take(10)}, drm2kgsl ${if (engineInfo.drm2kgsl) "ada" else "tidak"}, NDK ${engineInfo.ndk}."
                 else "Tidak dibundel.")
         }
-        for ((kind, name) in listOf("selftest" to "xnuhost --selftest (trap, PAC, memori)", "boot-test" to "Boot test kernel XNU hosted", "gpu" to "gpuctl: KGSL lewat drm2kgsl")) {
+        for ((kind, name) in listOf("selftest" to "xnuhost --selftest (trap, PAC, memori)", "boot-test" to "Boot test kernel XNU hosted", "gpu" to "gpuctl: KGSL lewat drm2kgsl", "tool" to "oneios-tool (AEA, image set, prelink)")) {
             val r = engineRuns[kind]
             if (r == null) add("Engine", kind, name, Status.UNTESTED, Status.UNTESTED, "Belum dijalankan.")
             else add("Engine", kind, name, r.status, Status.UNTESTED, "${r.summary} (${r.millis} ms, exit ${r.exitCode})")

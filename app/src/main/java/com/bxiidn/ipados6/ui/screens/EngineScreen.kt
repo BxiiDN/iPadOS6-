@@ -68,6 +68,8 @@ private val RUN_TITLES = linkedMapOf(
     "boot-test" to "Boot test kernel XNU hosted",
     "gpu" to "Cek GPU (gpuctl: KGSL lewat drm2kgsl)",
     "host-info" to "Info host (tabel perangkat engine)",
+    "tool" to "oneios-tool di tablet",
+    "aea" to "Dekripsi AEA terakhir",
     "session" to "Sesi iPadOS terakhir",
 )
 
@@ -112,6 +114,7 @@ fun EngineScreen(graph: AppGraph, wide: Boolean) {
                     ActionButton("Boot test kernel", { graph.engineRun { bootTest() } }, Glyphs.Play, enabled = idle)
                     ActionButton("Cek GPU", { graph.engineRun { gpuCheck() } }, Glyphs.Gpu, enabled = idle)
                     ActionButton("Info host", { graph.engineRun { hostInfo() } }, Glyphs.Chip, enabled = idle)
+                    ActionButton("Cek oneios-tool", { graph.engineRun { toolCheck() } }, Glyphs.Console, enabled = idle && engine.oneiosTool.exists())
                     ActionButton("Verifikasi file", { scope.launch { verify = withContext(Dispatchers.IO) { engine.verifyEngine() } } }, Glyphs.Check, enabled = info.bundled)
                 }
             }
