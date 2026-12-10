@@ -1,0 +1,81 @@
+#!/bin/bash
+# The iPad (iPad17,3 / j820ap) hosted kernel for iPadOS 27.0.1 (24A446), on a GitHub runner:
+#  1. both kernelcaches of 24A446 from Apple's server (iPhone18,2 v54, which OneiOS's records are of, and iPad17,3's),
+#     decoded with oneios-tool image im4p; the v54 one checked against the SHA-256 OneiOS's profile pins;
+#  2. every address-keyed record of OneiOS (pairs, stubs, reviewed, class layouts, AES, GPU, HID, network, display)
+#     carried from v54 to ipad17 with oneios-tool prelink port, checked against the iPad kernelcache's bytes; the ported
+#     records replace the v54 ones in this checkout (their file names stay, their content is the iPad's);
+#  3. the hosted kernel built against them (original corecrypto only);
+#  4. the kernel collection prelinked with the iPad kernelcache, audited (known-good pairs, stubs).
+# Kept: xnu.macho (APSL/MIT), the ported records (addresses and names only), the port and audit reports, and the
+# kernel.kc's SHA-256. kernel.kc itself holds Apple's kexts: it stays on the runner.
+# usage: kernel/ipad-kernel-ci.sh ONEIOS OUT
+set -euo pipefail
+SRC=$(cd "$1" && pwd)
+OUT=$(mkdir -p "$2" && cd "$2" && pwd)
+HERE=$(cd "$(dirname "$0")" && pwd)
+W=${RUNNER_TEMP:-/tmp}/ipad-kernel
+mkdir -p "$W" "$OUT/records" "$OUT/reports"
+cd "$SRC"
+sh scripts/setup/get-references.sh NativeHidInput NativeMobileDisplay NativeAdreno NativeMetal AdrenoPM4 ArmSmmu4K XnuPrelink \
+  IOHIDFamily ownervisor applebox droidvm-meta-repo OneiOS-A56 Jesvi-iOS
+cargo build --release --manifest-path tools/oneios-tool/Cargo.toml --target-dir tools/oneios-tool/target
+T=$SRC/tools/oneios-tool/target/release/oneios-tool
+export ONEIOS_TOOL=$T
+
+echo "== 1. kernelcaches"
+python3 "$HERE/fetch_member.py" iPhone18,2 27.0.1 kernelcache.release.v54 "$W/v54.im4p"
+python3 "$HERE/fetch_member.py" iPad17,3 27.0.1 kernelcache.release.ipad17 "$W/ipad17.im4p"
+"$T" image im4p "$W/v54.im4p" "$W/v54.macho"
+"$T" image im4p "$W/ipad17.im4p" "$W/ipad17.macho"
+PROFILE=kernel/unixnu/profiles/os/ios-27.0.1-24A446/profile.toml
+want=$("$T" prelink pin "$PROFILE")
+got=$(sha256sum "$W/v54.macho" | cut -d' ' -f1)
+[ "$want" = "$got" ] || { echo "v54 kernelcache $got is not the one OneiOS pins ($want)"; exit 1; }
+IPAD_SHA=$(sha256sum "$W/ipad17.macho" | cut -d' ' -f1)
+echo "v54 $got (pinned) / ipad17 $IPAD_SHA ($(stat -c %s "$W/ipad17.macho") bytes)" | tee "$OUT/reports/kernelcaches.txt"
+
+echo "== 2. port the records v54 -> ipad17"
+P=kernel/prelink
+H=kernel/patches/oneios-hosted
+RECS=(
+  "$P/pairs-24A446.json" "$P/stubs-24A446.json" "$P/reviewed-24A446-v54.json"
+  "$P/lead/reviewed-lead-24A446-v54.json" "$P/user/reviewed-user-24A446-v54.json" "$P/classes-24A446-v54.json"
+  "$H/aes/IOAESAccelerator-24A446-v54.json" "$H/gpu/IOAcceleratorES-24A446-v54.json"
+  "$H/hid/IOHIDDevice-24A446-v54.json" "$H/net/IONetworking-24A446-v54.json"
+)
+args=()
+for r in "${RECS[@]}"; do
+  [ -f "$r" ] || { echo "missing $r (skipped)"; continue; }
+  mkdir -p "$W/ported/$(dirname "$r")"
+  args+=(--record "$r=$W/ported/$r")
+done
+"$T" prelink port --from "$W/v54.macho" --to "$W/ipad17.macho" "${args[@]}" \
+  --map "$W/port-map.json" --report "$OUT/reports/port-report.json" 2>&1 | tee "$OUT/reports/port.log"
+D=$H/display/legacy-display-24A446-v54.json
+mkdir -p "$W/ported/$(dirname "$D")"
+"$T" prelink port --from "$W/v54.macho" --to "$W/ipad17.macho" --record "$D=$W/ported/$D" \
+  --fields display --fields request --fields-loose --report "$OUT/reports/port-display-report.json" 2>&1 | tee -a "$OUT/reports/port.log"
+# The ported records take the v54 files' places; the kernel profile pins the iPad kernelcache.
+(cd "$W/ported" && find . -name '*.json' -print) | while read -r f; do
+  cp "$W/ported/$f" "$f"
+  mkdir -p "$OUT/records/$(dirname "$f")"; cp "$W/ported/$f" "$OUT/records/$f"
+done
+sed -i "s/^kernelcache_sha256 *=.*/kernelcache_sha256 = \"$IPAD_SHA\"/" "$PROFILE"
+grep -n kernelcache_sha256 "$PROFILE"
+
+echo "== 3. hosted kernel against the iPad records"
+env HOSTED_OUT=ipad ONEIOS_OS_PROFILE=ios-27.0.1-24A446 ONEIOS_CRYPTO=original bash kernel/build-hosted.sh
+K=out/kernel/current-hosted-ipad
+cp "$K/xnu.macho" "$K/xnu.macho.build.json" "$OUT/"
+
+echo "== 4. prelink with the iPad kernelcache"
+set +e
+env BUILD=24A446 KERNEL="$SRC/$K/xnu.macho" KERNELCACHE="$W/ipad17.macho" bash kernel/prelink/build.sh 2>&1 | tee "$OUT/reports/prelink.log"
+rc=${PIPESTATUS[0]}
+set -e
+KC=out/kernel/24A446
+for f in kernel.kc.build.json kernel.kc.binds.json; do [ -f "$KC/$f" ] && cp "$KC/$f" "$OUT/reports/"; done
+[ -f "$KC/kernel.kc" ] && sha256sum "$KC/kernel.kc" | tee "$OUT/reports/kernel.kc.sha256"
+echo "prelink exit $rc" | tee -a "$OUT/reports/prelink.log"
+exit $rc

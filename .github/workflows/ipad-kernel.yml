@@ -1,0 +1,58 @@
+name: iPad kernel (j820ap)
+
+# iPadOS 27.0.1 hosted kernel for iPad17,3 / j820ap: records ported from v54, kernel build, prelink audit.
+# kernel.kc (Apple's kexts) never leaves the runner; see kernel/ipad-kernel-ci.sh.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["kernel/ipad-kernel-ci.sh", "kernel/fetch_member.py", ".github/workflows/ipad-kernel.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  ipad-kernel:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+      - name: Pins
+        run: grep -v '^#' engine/pins.env >> "$GITHUB_ENV"
+      - name: OneiOS (pinned)
+        run: |
+          git init -q ext/OneiOS
+          git -C ext/OneiOS remote add origin "$ONEIOS_REPO"
+          git -C ext/OneiOS fetch -q --depth 1 origin "$ONEIOS_SHA"
+          git -C ext/OneiOS checkout -q FETCH_HEAD
+      - name: Host packages
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends clang lld llvm git make cmake ninja-build python3 flex bison m4 \
+            autoconf automake libtool pkg-config bubblewrap libncurses-dev libbsd-dev uuid-dev libssl-dev zlib1g-dev \
+            libxml2-dev libblocksruntime-dev > /dev/null
+          sudo apt-get install -y -qq --no-install-recommends libdispatch-dev > /dev/null 2>&1 \
+            || sudo apt-get install -y -qq --no-install-recommends swiftlang > /dev/null
+          wget -q https://apt.llvm.org/llvm.sh && chmod +x llvm.sh
+          sudo ./llvm.sh 23 > /dev/null 2>&1 || true
+          V=$(ls /usr/bin/clang-2[2-9] 2>/dev/null | sort -V | tail -1 | sed 's/.*clang-//')
+          mkdir -p "$HOME/llvm-bin"
+          for t in clang clang++ ld.lld lld llvm-ar llvm-nm llvm-objdump llvm-objcopy llvm-strip llvm-readelf llvm-ranlib llvm-otool llvm-lipo llvm-dsymutil dsymutil; do
+            [ -e "/usr/bin/$t-$V" ] && ln -sf "/usr/bin/$t-$V" "$HOME/llvm-bin/$t"
+          done
+          echo "$HOME/llvm-bin" >> "$GITHUB_PATH"
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ext/OneiOS/tools/oneios-tool -> target
+      - name: iPad kernel
+        run: bash kernel/ipad-kernel-ci.sh ext/OneiOS out/ipad-kernel
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ipad-kernel
+          path: |
+            out/ipad-kernel
+            ext/OneiOS/out/kernel-hosted-ipad/unixnu/oneios/*/oneios_hosted/logs
+          if-no-files-found: ignore
