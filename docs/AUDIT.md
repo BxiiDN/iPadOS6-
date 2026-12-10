@@ -30,7 +30,7 @@ Ditulis 2026-12-10 dari sumber yang dibaca di sesi ini. Tanda: **[F]** fakta dar
 ## 3. Yang harus ada sebelum iPadOS bisa boot di build ini
 
 1. ~~**Engine**~~ **Selesai di 0.2.0**: `xnuhost` OneiOS (Rust) dibangun untuk Android arm64 dengan NDK 28.2 di GitHub Actions dari commit yang dipin, dengan `non-pac-emu` (otomatis aktif di CPU tanpa PAC) dan drm2kgsl. Boot test kernel lulus di runner arm64 CI. Di tablet: Engine & Boot Log.
-2. **Kernel hosted untuk identitas iPad** (workflow riset `kernel.yml` membangun dulu kernel hosted 24A446 dengan corecrypto asli, sebagai validasi toolchain): seri hosted OneiOS (`kernel/patches/oneios-hosted`) di atas profil iPadOS 27.0.1 UniXNU/Droid-VM untuk j820ap. Input board yang ditinjau (`legacy-display`, `hid-device`) dibuat ulang dari kernelcache iPad (diunduh dari Apple di runner atau di tablet).
+2. **Kernel hosted untuk identitas iPad.** Kemajuan 0.2.0: `kernel.yml` membangun kernel hosted OneiOS 24A446 di GitHub Actions (clang 23, corecrypto asli saja, 454 s), dan profil image iPad17,3/j820ap dibuat dari IPSW Apple (`profiles/`). Yang tersisa: seri hosted OneiOS (`kernel/patches/oneios-hosted`) di atas profil iPadOS 27.0.1 UniXNU/Droid-VM untuk j820ap. Input board yang ditinjau (`legacy-display`, `hid-device`) dibuat ulang dari kernelcache iPad (diunduh dari Apple di runner atau di tablet).
 3. **Prelink `kernel.kc`** di tablet dari kernelcache IPSW (file Apple tidak pernah masuk repo).
 4. **Dekripsi AEA** untuk image OS iPadOS 18+: kunci diambil dari server Apple saat instalasi.
 5. **Plug-in Metal** (metal2vulkan-rt + Turnip untuk a650), dibangun untuk build iPadOS yang dipasang.

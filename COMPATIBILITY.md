@@ -26,6 +26,17 @@ Akselerasi GPU: **tidak ada versi yang punya akselerasi GPU di build ini.**
 | `gpuctl` (KGSL lewat drm2kgsl) | tidak berlaku (tidak ada Adreno) | UNTESTED |
 | Emulasi non-PAC | tidak terpakai (runner punya PAC) | UNTESTED |
 
+## Kernel XNU hosted dan profil iPad (CI, 2026-12-10)
+
+| Langkah | Status | Bukti |
+|---|---|---|
+| Build kernel hosted OneiOS (xnu-12377.121.6, profil OS 24A446) di GitHub Actions, clang 23, corecrypto asli saja | VERIFIED (build) | `kernel.yml`: build id `xnu-12377.121.6-ios-27.0.1-24A446-5414182e07b4`, arm64e, 25.145.096 byte, SHA-256 `f40081772db11c4f…`, 454 s; "no symbol of the source corecrypto archive in the kernel" |
+| Profil image iPadOS 27.0.1 iPad17,3 / j820ap dari IPSW Apple (HTTP Range) | VERIFIED (data) | `profiles/ipados-27.0.1-24A446-iPad17,3.draft.toml`: chip 0x8142, board 12, kernelcache.release.ipad17, DeviceTree.j820ap |
+| Input board iPad (display, HID) untuk kernelcache.release.ipad17 | UNTESTED | belum dibuat |
+| Prelink `kernel.kc` dengan kernelcache iPad | UNTESTED | belum |
+| Dekripsi AEA image OS dan SystemOS | UNTESTED | belum |
+| Boot iPadOS di Xiaomi Pad 6 | UNTESTED | belum ada kernel.kc iPad |
+
 ## Fungsi aplikasi (di Android)
 
 | Fungsi | Status build | Catatan |

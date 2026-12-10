@@ -10,7 +10,8 @@ Alpha eksperimental. Engine XNU hosted dibundel dan bisa diuji di tablet. **iPad
 - Pencatat kernel panic/crash dan pemulihan crash otomatis.
 - Start iPadOS menjalankan xnuhost dengan image set sistem bila semua pemeriksaan lulus (termasuk kernel.kc).
 - Data store memakai `data.img` milik engine (dibuat dan di-seed oleh engine saat start pertama).
-- Workflow riset `kernel.yml`: build kernel XNU hosted OneiOS di Linux dengan corecrypto asli (artefak saja).
+- Workflow riset `kernel.yml`: kernel XNU hosted OneiOS (24A446) **berhasil dibangun** di GitHub Actions dengan clang 23 dan corecrypto asli saja (454 s, artefak CI, tidak masuk APK).
+- `profiles/ipados-27.0.1-24A446-iPad17,3.draft.toml`: profil image iPad17,3 / j820ap yang dibaca dari IPSW Apple lewat HTTP Range (`ipad-profile.yml`).
 
 ## 0.1.0-alpha — 2026-12-10
 
