@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.3.0-native — 2026-12-10
+
+Alpha eksperimental. **iPadOS belum boot**: image set (os.img, systemos.img, seed data) belum dibuat di tablet, dan engine belum diuji di Xiaomi Pad 6.
+
+- **Kunci tanda tangan permanen**: dibuat ulang di setiap build dari secret `IPADOS6_SIGNING_SEED` (`ci/signing_key.py`), sertifikat `CN=iPadOS6, O=BxiiDN, C=ID`, SHA-256 `dd41a9843e4f545bab8948758657e66263ae0c11c12f9a265706611a0e7bcc73`. Mulai versi ini pembaruan terpasang di atas versi sebelumnya tanpa uninstall.
+- **Cadangan dan pemulihan** seluruh data aplikasi (Storage Manager), untuk pindah dari APK lama yang sertifikatnya berbeda.
+- **Kernel iPad (iPad17,3 / j820ap, 24A446)**: catatan prelink OneiOS diport dari kernelcache v54 ke ipad17 (194.896 dari 194.906 fungsi berpasangan), class/HID/net dibaca ulang dari kernelcache iPad, display dari fixture iPad Droid-VM, kext khusus perangkat keras iPad dikeluarkan dari collection. Dibangun dan di-prelink di CI (`ipad-kernel.yml`).
+- **Siapkan kernel di tablet**: kit kernel (xnu.macho + catatan alamat + fixture XnuPrelink) dari rilis ini, kernelcache dari firmware yang sudah dipasang, `oneios-tool prelink build` di tablet, hasilnya dibandingkan byte demi byte dengan kernel.kc buatan CI.
+- **Dekripsi AEA di tablet** dengan oneios-tool (kunci dari layanan Apple yang alamatnya tertulis di arsip).
+- **oneios-tool untuk Android** dibundel (`liboneiostool.so`) dan diuji di runner arm64.
+- Audit iDroid (GPL-3.0) dan build check ikernel/fwprep di CI; XNU hosted tetap engine utama (`docs/IDROID-AUDIT.md`).
+- Masalah 403 rilis: tag dibuat oleh workflow `release-tag.yml` dengan `GITHUB_TOKEN` (`contents: write` saja).
+
 ## 0.2.0-native — 2026-12-10
 
 Alpha eksperimental. Engine XNU hosted dibundel dan bisa diuji di tablet. **iPadOS belum boot** (kernel collection hosted untuk iPad belum ada).
