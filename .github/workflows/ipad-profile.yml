@@ -1,0 +1,31 @@
+name: iPad image profile (research)
+
+# Draft OneiOS image profile for an iPad IPSW, read from Apple's server with HTTP Range. Only text is kept (no Apple file).
+on:
+  workflow_dispatch:
+    inputs:
+      device: { description: "iPad identifier", required: false, default: "iPad17,3" }
+      version: { description: "iPadOS version", required: false, default: "27.0.1" }
+  push:
+    branches: [main]
+    paths: ["kernel/ipad_profile.py", ".github/workflows/ipad-profile.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  profile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Draft profile
+        run: |
+          D="${{ github.event.inputs.device || 'iPad17,3' }}"; V="${{ github.event.inputs.version || '27.0.1' }}"
+          mkdir -p out
+          python3 kernel/ipad_profile.py "$D" "$V" "out/ipados-$V-$D.toml"
+          cat "out/ipados-$V-$D.toml"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ipad-profile
+          path: out/*.toml
