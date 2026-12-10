@@ -51,8 +51,8 @@ boot() {
   local PID=$! t=0 reached=""
   while kill -0 $PID 2>/dev/null && [ $t -lt "$limit" ]; do
     sleep 15; t=$((t + 15))
-    if grep -qiE "first frame|SpringBoard.*(ready|finished|first)" "$LOG"; then reached="springboard"; sleep 90; break; fi
-    if grep -qE "guest +panic\(|xnuhost I guest panic|xnuhost I stopping" "$LOG"; then reached="panic"; sleep 5; break; fi
+    if [ -z "$reached" ] && grep -qiE "first frame" "$LOG"; then reached="first frame at ${t}s"; [ "${RUN_ON:-0}" = 1 ] || { sleep 90; break; }; fi
+    if grep -qE "guest +panic\(|xnuhost I guest panic|xnuhost I stopping" "$LOG"; then reached="${reached:+$reached, then }panic"; sleep 5; break; fi
   done
   if kill -0 $PID 2>/dev/null; then
     kill -TERM "$(cat "$W/session/xnuhost.pid" 2>/dev/null || echo $PID)" 2>/dev/null; sleep 10; kill -KILL $PID 2>/dev/null
@@ -68,8 +68,8 @@ stages = [
     ("Data volume", r"OneiOS Data"),
     ("Data seed", r"(seed|\.oneios-seed)"),
     ("launchd", r"launchd\[1\]|launchd: |exec.*launchd"),
-    ("backboardd", r"backboardd"),
-    ("SpringBoard", r"SpringBoard"),
+    ("backboardd", r"backboardd\[\d+\]"),
+    ("SpringBoard", r"SpringBoard\[\d+\]"),
     ("Setup Assistant", r"(Setup|Purple)Buddy"),
     ("first frame", r"first frame"),
     ("panic", r"guest +panic\(|guest panic:"),
@@ -78,15 +78,20 @@ out = []
 for name, rx in stages:
     hit = next(((i, l) for i, l in enumerate(log) if re.search(rx, l)), None)
     out.append(f"{name:16} {'line %d: %s' % (hit[0] + 1, hit[1][:220]) if hit else '-'}")
+import collections
+crashed = collections.Counter(m.group(1) for l in log for m in [re.search(r"(?:crashed: |\[)([A-Za-z0-9_.-]+)(?:\. Too many|: killed\]| exiting with signal)", l)] if m)
+procs = collections.Counter(m for l in log for m in re.findall(r"([A-Za-z][A-Za-z0-9_.]{2,30})\[\d+\] \d+%", l))
+out.append("crashes/kills: " + (", ".join(f"{k} {v}" for k, v in crashed.most_common(15)) or "none"))
+out.append("busiest processes seen: " + ", ".join(f"{k}" for k, _ in procs.most_common(25)))
 open(sys.argv[2], "w").write("\n".join(out) + "\n")
 print("\n".join(out))
 PY
   echo "-- the guest's last lines (non-pac-emu=$mode)"
   grep -E "guest|xnuhost E|tasks: pid" "$LOG" | grep -vE "oneios-(wired|mem|pressure)" | tail -150 | cut -c1-300
 }
-boot auto $((BOOT_SECONDS / 2))
+[ "${BOOT_AUTO:-1}" = 1 ] && boot auto 600
 # The Pad 6's path: PAC instructions rewritten to ARMv8.0 (non-pac-emu=1) and iOS user space without pointer
 # authentication (OneiOS hosted 0027: automatic on the Pad 6, whose user addresses are 39 bits and which has no PAC
 # keys; asked for here with oneios-user-pac=0, as this runner's CPU would otherwise sign pointers in hardware).
-boot 1 $((BOOT_SECONDS / 2)) --set "boot-args-add=oneios-user-pac=0 sheng-exc-name=newfs_apfs,launchd,SpringBoard,backboardd"
+RUN_ON=1 boot 1 "$BOOT_SECONDS" --set "boot-args-add=oneios-user-pac=0 sheng-exc-name=newfs_apfs,launchd,SpringBoard,backboardd"
 rm -rf "${W:?}"/* 2>/dev/null || true

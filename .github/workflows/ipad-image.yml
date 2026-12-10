@@ -11,9 +11,13 @@ on:
         required: false
         default: "true"
       boot_seconds:
-        description: "Boot time limit (s)"
+        description: "Time limit of the Pad 6 path's boot (s)"
         required: false
-        default: "1500"
+        default: "600"
+      boot_auto:
+        description: "Also boot with this runner's own PAC (non-pac-emu=auto) first"
+        required: false
+        default: "1"
 
 permissions:
   contents: read
@@ -91,6 +95,7 @@ jobs:
       - name: Boot
         env:
           BOOT_SECONDS: ${{ github.event.inputs.boot_seconds }}
+          BOOT_AUTO: ${{ github.event.inputs.boot_auto }}
         run: bash kernel/ipad-boot-ci.sh ext/OneiOS out/ipad-boot
       - uses: actions/upload-artifact@v4
         if: always()
