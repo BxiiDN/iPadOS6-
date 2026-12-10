@@ -59,7 +59,7 @@ boot() {
   local PID=$! t=0 reached=""
   while kill -0 $PID 2>/dev/null && [ $t -lt "$limit" ]; do
     sleep 15; t=$((t + 15))
-    if [ -z "$reached" ] && grep -qiE "first frame" "$LOG"; then reached="first frame at ${t}s"; [ "${RUN_ON:-0}" = 1 ] || { sleep 90; break; }; fi
+    if [ -z "$reached" ] && grep -qE "guest ready: first frame|display: first frame" "$LOG"; then reached="first frame at ${t}s"; [ "${RUN_ON:-0}" = 1 ] || { sleep 90; break; }; fi
     if grep -qE "guest +panic\(|xnuhost I guest panic|xnuhost I stopping" "$LOG"; then reached="${reached:+$reached, then }panic"; sleep 5; break; fi
   done
   # a tap in the middle of the panel, then a two-finger touch, through the live input FIFO
@@ -85,7 +85,7 @@ stages = [
     ("backboardd", r"backboardd\[\d+\]"),
     ("SpringBoard", r"SpringBoard\[\d+\]"),
     ("Setup Assistant", r"(Setup|Purple)Buddy"),
-    ("first frame", r"first frame"),
+    ("first frame", r"(guest ready|display): first frame"),
     ("panic", r"guest +panic\(|guest panic:"),
 ]
 out = []
