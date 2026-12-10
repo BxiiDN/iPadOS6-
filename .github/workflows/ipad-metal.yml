@@ -85,6 +85,9 @@ jobs:
         env:
           ONEIOS_GUEST_DEVICE: iPad17,3
         run: |
+          # llvm-as for the Metal RT fixtures: Homebrew's LLVM is keg-only; at the end of PATH, after Xcode's tools
+          export PATH="$PATH:$(brew --prefix llvm)/bin"
+          command -v llvm-as
           cd ext/OneiOS
           "$ONEIOS_TOOL" build guest metal --build 24A446 --out "$PWD/out/metal-ipad" 2>&1 | tee "$RUNNER_TEMP/metal.log" | grep -vE '^\[[0-9]+/[0-9]+\]' | tail -120
           test "${PIPESTATUS[0]}" = 0

@@ -54,7 +54,7 @@ Catatan: runner punya PAC. Jalur Pad 6 menulis ulang instruksi PAC ke ARMv8.0 da
 | Dekripsi AEA (kunci dari layanan Apple) | VERIFIED (CI) | hasil sama dengan pin |
 | Image set dengan tweak iPad17,3 | VERIFIED (CI) | identitas iPad17,3 (j820ap) kelas iPad, 1800×2880 @2x 120 Hz; 27 job launchd dimatikan |
 | Prelink kernel.kc di Xiaomi Pad 6 | **VERIFIED** (tablet, 2026-12-10) | audit 2708 pasangan, 0 kegagalan; kernel.kc 98.648.064 byte, SHA-256 `1dc4698250599d48…` = kit |
-| Pemeriksaan komponen dan image set di tablet | FAILED di 0.4.0 → diperbaiki 0.4.1 | 0.4.0: oneios-tool (biner statis) tidak bisa me-resolve nama di Android (`Dns Failed`); 0.4.1 memberi alamat dan server DNS dari Android |
+| Pemeriksaan komponen dan image set di tablet | FAILED di 0.4.0 → diperbaiki 0.4.1; 0.5.0 menambah fallback Kotlin dan mode offline (IPSW impor) | 0.4.0: oneios-tool (biner statis) tidak bisa me-resolve nama di Android (`Dns Failed`); 0.4.1 memberi alamat dan server DNS dari Android |
 
 ## Fungsi aplikasi (di Android)
 
@@ -77,13 +77,13 @@ Diuji dari dalam iPadOS di Xiaomi Pad 6: **belum ada** (butuh boot di tablet). S
 |---|---|---|
 | CPU, multicore | xnuhost vCPU, `--cpus 6` | runner: VERIFIED; tablet UNTESTED |
 | Layar 1800×2880 @2x (2880×1800 saat diputar) | display shm → SurfaceView | UNTESTED di tablet |
-| Sentuh, multitouch | MotionEvent → FIFO → virtio-input | UNTESTED |
-| Xiaomi Smart Pen | MotionEvent stylus → perangkat pena guest | UNTESTED |
+| Sentuh, multitouch | MotionEvent → FIFO → virtio-input | **VERIFIED di runner** (0.5.0): tap lewat FIFO tercatat iOS sebagai 1 kontak di 50%/50%, 2 laporan HID ke klien; tablet UNTESTED |
+| Xiaomi Smart Pen | MotionEvent stylus → perangkat pena guest | PARTIAL (runner): perangkat Digitizer/Stylus Built-In terdaftar dan IOHIDEventDriver terpasang di iOS; goresan belum diuji |
 | Mouse | sebagai sentuh | UNTESTED |
 | Keyboard eksternal | belum ada jalur (filter layar sentuh hanya meneruskan tombol samping) | FAILED (belum diimplementasikan) |
 | Tombol volume | `ev 1 115/114` | UNTESTED |
 | Tombol daya | tidak bisa ditangkap aplikasi | FAILED (Android tidak meneruskannya) |
-| Rotasi / accelerometer / gyroscope | bridge sensor xnuhost butuh HAL (root); jalur dari aplikasi belum ada | UNTESTED (kemungkinan tidak jalan tanpa root) |
+| Rotasi / accelerometer / gyroscope | 0.5.0: SensorManager Android → FIFO → perangkat motion guest (oneios-motion=7); fusi oleh CoreMotion iOS | **VERIFIED di runner**: ±1165 frame/menit diterima iOS, laporan accelerometer, gyroscope dan orientasi; tablet UNTESTED |
 | Wi-Fi, Bluetooth, kamera, speaker, mikrofon, baterai, kecerahan | bridge Treble xnuhost; tanpa root kemungkinan ditolak SELinux | UNTESTED |
 | GPU / Metal | KGSL SVM siap di host; plug-in Metal iPad belum ada | FAILED (komposisi CPU) |
 
