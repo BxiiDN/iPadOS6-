@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>BuildIdentities</key>
+	<array>
+		<dict>
+			<key>ApBoardID</key>
+			<string>0x0C</string>
+			<key>ApChipID</key>
+			<string>0x8142</string>
+			<key>Info</key>
+			<dict>
+				<key>DeviceClass</key>
+				<string>j820ap</string>
+				<key>RestoreBehavior</key>
+				<string>Update</string>
+				<key>Variant</key>
+				<string>Customer Software Update Install</string>
+			</dict>
+			<key>Manifest</key>
+			<dict>
+				<key>KernelCache</key>
+				<dict>
+					<key>Digest</key>
+					<data>AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA</data>
+					<key>Info</key>
+					<dict><key>Path</key><string>kernelcache.release.ipad17</string></dict>
+				</dict>
+			</dict>
+		</dict>
+		<dict>
+			<key>ApBoardID</key>
+			<string>0x0C</string>
+			<key>ApChipID</key>
+			<string>0x8142</string>
+			<key>Info</key>
+			<dict>
+				<key>DeviceClass</key>
+				<string>j820ap</string>
+				<key>RestoreBehavior</key>
+				<string>Erase</string>
+				<key>Variant</key>
+				<string>Customer Erase Install (IPSW)</string>
+			</dict>
+			<key>Manifest</key>
+			<dict>
+				<key>KernelCache</key>
+				<dict>
+					<key>Digest</key>
+					<data>
+					q83vASNFZ4mrze8BI0VniavN7wEjRWeJq83vASNFZ4mrze8BI0VniavN7wEjRWeJ
+					</data>
+					<key>Info</key>
+					<dict><key>Path</key><string>kernelcache.release.ipad17</string></dict>
+				</dict>
+				<key>DeviceTree</key>
+				<dict>
+					<key>Info</key>
+					<dict><key>Path</key><string>Firmware/all_flash/DeviceTree.j820ap.im4p</string></dict>
+				</dict>
+				<key>OS</key>
+				<dict>
+					<key>Info</key>
+					<dict><key>Path</key><string>090-00000-000.dmg.aea</string></dict>
+				</dict>
+				<key>RestoreRamDisk</key>
+				<dict>
+					<key>Info</key>
+					<dict><key>Path</key><string>090-11111-111.dmg</string></dict>
+				</dict>
+			</dict>
+		</dict>
+	</array>
+	<key>ProductBuildVersion</key>
+	<string>24A446</string>
+	<key>ProductVersion</key>
+	<string>27.0.1</string>
+	<key>SupportedProductTypes</key>
+	<array>
+		<string>iPad17,1</string>
+		<string>iPad17,3</string>
+	</array>
+</dict>
+</plist>

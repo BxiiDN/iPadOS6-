@@ -1,0 +1,33 @@
+{
+ "major": 17,
+ "title": "iPadOS 17",
+ "status": "UNTESTED",
+ "kernel": {
+  "name": "UniXNU-pipa memakai iPadOS 17 (boot langsung, bukan hosted)",
+  "status": "UNTESTED",
+  "detail": "UniXNU-pipa menargetkan iPadOS 17 lewat UEFI. Brief ini melarang dual boot dan modifikasi partisi, jadi jalur itu tidak dipakai."
+ },
+ "runtime": {
+  "name": "xnuhost (hosted XNU di atas kernel Linux Android)",
+  "status": "UNTESTED",
+  "detail": "Belum dibundel. Sumber yang direncanakan: OneiOS runtime/xnuhost (MIT) dengan non-pac-emu dan renderer KGSL SVM."
+ },
+ "gpu": {
+  "name": "Tidak ada",
+  "status": "UNTESTED",
+  "detail": "Belum ada plug-in Metal hosted untuk 17."
+ },
+ "preferredModels": [],
+ "board": null,
+ "encryptedOs": false,
+ "minRamMb": 3072,
+ "installGb": 16,
+ "dataDiskGb": 32,
+ "blockers": [
+  "Belum ada profil kernel hosted iPadOS 17.",
+  "Engine XNU hosted (xnuhost) belum dibundel di build ini.",
+  "Snapdragon 870 (Kryo 585, ARMv8.2) tidak punya PAC; userland arm64e butuh emulasi non-PAC (ada di engine Rust OneiOS, belum diuji di SM8250).",
+  "Kernel HyperOS pipa (msm 4.19) kemungkinan menolak host pointer memfd di KGSL; diukur oleh Diagnostics > GPU."
+ ],
+ "notes": "Image OS tidak terenkripsi; bisa diekstrak dan diverifikasi sepenuhnya."
+}

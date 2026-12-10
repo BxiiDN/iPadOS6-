@@ -1,0 +1,33 @@
+{
+ "major": 18,
+ "title": "iPadOS 18",
+ "status": "UNTESTED",
+ "kernel": {
+  "name": "Tidak ada profil kernel publik",
+  "status": "UNTESTED",
+  "detail": "Tidak ditemukan profil iPadOS 18 untuk XNU hosted."
+ },
+ "runtime": {
+  "name": "xnuhost (hosted XNU di atas kernel Linux Android)",
+  "status": "UNTESTED",
+  "detail": "Belum dibundel. Sumber yang direncanakan: OneiOS runtime/xnuhost (MIT) dengan non-pac-emu dan renderer KGSL SVM."
+ },
+ "gpu": {
+  "name": "Tidak ada",
+  "status": "UNTESTED",
+  "detail": "Belum ada plug-in Metal untuk 18."
+ },
+ "preferredModels": [],
+ "board": null,
+ "encryptedOs": true,
+ "minRamMb": 4096,
+ "installGb": 22,
+ "dataDiskGb": 32,
+ "blockers": [
+  "Belum ada profil kernel iPadOS 18.",
+  "Engine XNU hosted (xnuhost) belum dibundel di build ini.",
+  "Snapdragon 870 (Kryo 585, ARMv8.2) tidak punya PAC; userland arm64e butuh emulasi non-PAC (ada di engine Rust OneiOS, belum diuji di SM8250).",
+  "Kernel HyperOS pipa (msm 4.19) kemungkinan menolak host pointer memfd di KGSL; diukur oleh Diagnostics > GPU."
+ ],
+ "notes": "Disk OS iPadOS 18 terenkripsi AEA; kuncinya diambil dari server Apple saat instalasi (belum diimplementasikan)."
+}

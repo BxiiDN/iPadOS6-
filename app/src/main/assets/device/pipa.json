@@ -1,0 +1,16 @@
+{
+ "codename": "pipa",
+ "name": "Xiaomi Pad 6",
+ "models": ["23043RP34C", "23043RP34G", "23043RP34I"],
+ "soc": "Qualcomm Snapdragon 870 (SM8250-AC)",
+ "cpu": "Kryo 585: 1x Cortex-A77 3.2 GHz, 3x Cortex-A77 2.42 GHz, 4x Cortex-A55 1.8 GHz (ARMv8.2-A)",
+ "gpu": "Adreno 650",
+ "gpuChipMajor": 6,
+ "gpuChipMinor": 5,
+ "ramMb": 8192,
+ "storage": "UFS 3.1",
+ "display": {"width": 2880, "height": 1800, "maxHz": 144, "ratio": "16:10"},
+ "expectedCpuFeatures": ["atomics", "lrcpc", "asimddp", "fphp", "asimdhp", "asimdrdm", "dcpop"],
+ "missingCpuFeatures": ["paca", "pacg", "jscvt", "fcma", "ilrcpc"],
+ "notes": "Fitur CPU yang diharapkan berasal dari Cortex-A77/A55 (ARMv8.2). Nilai sebenarnya selalu diukur di perangkat lewat getauxval."
+}

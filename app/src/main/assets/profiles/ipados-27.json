@@ -1,0 +1,38 @@
+{
+ "major": 27,
+ "title": "iPadOS 27",
+ "status": "UNTESTED",
+ "kernel": {
+  "name": "xnu-12377 + seri UniXNU/Droid-VM (iPadOS 27.0.1 24A446, j820ap)",
+  "status": "UNTESTED",
+  "detail": "Profil OS iPadOS 27.0.1 ada di UniXNU upstream dan Droid-VM. Droid-VM sampai home screen di SM8650 lewat crosvm di hypervisor Gunyah, bukan mode hosted; SM8250 tidak punya Gunyah untuk VM pihak ketiga. Seri patch hosted OneiOS baru ada untuk iPhone18,2."
+ },
+ "runtime": {
+  "name": "xnuhost (hosted XNU di atas kernel Linux Android)",
+  "status": "UNTESTED",
+  "detail": "Belum dibundel. Sumber yang direncanakan: OneiOS runtime/xnuhost (MIT) dengan non-pac-emu dan renderer KGSL SVM."
+ },
+ "gpu": {
+  "name": "metal2vulkan-rt + Turnip (Adreno 650)",
+  "status": "UNTESTED",
+  "detail": "Plug-in Metal OneiOS dibangun untuk build 24A446/24B156. Turnip mendukung a650; belum ada build untuk perangkat ini."
+ },
+ "preferredModels": [
+  "iPad17,3",
+  "iPad17,1",
+  "iPad17,2",
+  "iPad17,4"
+ ],
+ "board": "j820ap",
+ "encryptedOs": true,
+ "minRamMb": 4096,
+ "installGb": 26,
+ "dataDiskGb": 32,
+ "blockers": [
+  "Belum ada profil kernel hosted untuk identitas iPad (j820ap); OneiOS hanya punya iPhone18,2.",
+  "Engine XNU hosted (xnuhost) belum dibundel di build ini.",
+  "Snapdragon 870 (Kryo 585, ARMv8.2) tidak punya PAC; userland arm64e butuh emulasi non-PAC (ada di engine Rust OneiOS, belum diuji di SM8250).",
+  "Kernel HyperOS pipa (msm 4.19) kemungkinan menolak host pointer memfd di KGSL; diukur oleh Diagnostics > GPU."
+ ],
+ "notes": "Kandidat terdekat: satu-satunya versi iPadOS dengan profil kernel publik untuk XNU di Snapdragon."
+}
