@@ -46,18 +46,32 @@ boot() {
   echo "== boot non-pac-emu=$mode $* ($limit s at most)"
   rm -rf "$W/data" "$W/session"; mkdir -p "$W/data" "$W/session"
   local LOG=$OUT/boot-$mode.log
-  "$X" --mode bench --image "$SET" --data "$W/data" --session "$W/session" --cpus 4 --ram 4G \
-    --display none --no-input --set host-device=none --set non-pac-emu=$mode --set ram-giveback=1 "$@" > "$LOG" 2>&1 &
+  # The app's paths (LiveInput, MotionFeed): the input script's axes then `follow`, and the motion FIFO
+  local S=$W/session
+  printf 'abs 47 0 9\nabs 57 0 65535\nabs 53 0 1799 12\nabs 54 0 2879 12\nabs 48 0 255\nabs 58 0 255\npen-abs 0 0 1799 12\npen-abs 1 0 2879 12\npen-abs 24 0 4095\npen-abs 25 0 255\nready\nfollow\n' > "$S/input.txt"
+  mkfifo "$S/input.txt.live" "$S/motion.live"
+  exec 7<>"$S/input.txt.live" 8<>"$S/motion.live"
+  ( while sleep 0.05; do echo "m 0.1000 9.7000 0.4000 0.00100 -0.00200 0.00050" >&8 || break; done ) &
+  local FEED=$!
+  ONEIOS_APP_MOTION="$S/motion.live" "$X" --mode bench --image "$SET" --data "$W/data" --session "$W/session" --cpus 4 --ram 4G \
+    --display none --no-input --set host-device=none --set non-pac-emu=$mode --set ram-giveback=1 --input-script "$S/input.txt" --set pen=auto \
+    "$@" > "$LOG" 2>&1 &
   local PID=$! t=0 reached=""
   while kill -0 $PID 2>/dev/null && [ $t -lt "$limit" ]; do
     sleep 15; t=$((t + 15))
     if [ -z "$reached" ] && grep -qiE "first frame" "$LOG"; then reached="first frame at ${t}s"; [ "${RUN_ON:-0}" = 1 ] || { sleep 90; break; }; fi
     if grep -qE "guest +panic\(|xnuhost I guest panic|xnuhost I stopping" "$LOG"; then reached="${reached:+$reached, then }panic"; sleep 5; break; fi
   done
+  # a tap in the middle of the panel, then a two-finger touch, through the live input FIFO
+  printf 'ev 3 47 0\nev 3 57 1\nev 3 53 900\nev 3 54 1440\nev 3 58 80\nev 1 330 1\nsyn\nev 3 47 0\nev 3 57 4294967295\nev 1 330 0\nsyn\n' >&7
+  sleep 2
   if kill -0 $PID 2>/dev/null; then
     kill -TERM "$(cat "$W/session/xnuhost.pid" 2>/dev/null || echo $PID)" 2>/dev/null; sleep 10; kill -KILL $PID 2>/dev/null
   fi
   wait $PID 2>/dev/null
+  kill $FEED 2>/dev/null; exec 7>&- 8>&-
+  echo "app paths: $(grep -cE 'input live: (following|first line)' "$LOG") live-input lines, $(grep -cE 'sensors: (motion from the app|app motion: first frame)' "$LOG") app-motion lines" | tee -a "$OUT/result.txt"
+  grep -E "input live:|sensors: (motion from the app|app motion)|sensors: off|pen:" "$LOG" | head -8 | cut -c1-220
   echo "non-pac-emu=$mode: stopped after ${t}s (${reached:-time})" | tee -a "$OUT/result.txt"
   python3 - "$LOG" "$OUT/stages-$mode.txt" <<'PY'
 import re, sys
