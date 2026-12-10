@@ -4,12 +4,17 @@ name: iPad kernel (j820ap)
 # kernel.kc (Apple's kexts) never leaves the runner; see kernel/ipad-kernel-ci.sh.
 on:
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Also attach the kernel kit to this existing release (e.g. v0.3.0-native)"
+        required: false
+        default: ""
   push:
     branches: [main]
     paths: ["kernel/ipad-kernel-ci.sh", "kernel/fetch_member.py", ".github/workflows/ipad-kernel.yml"]
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   ipad-kernel:
@@ -48,6 +53,12 @@ jobs:
           workspaces: ext/OneiOS/tools/oneios-tool -> target
       - name: iPad kernel
         run: bash kernel/ipad-kernel-ci.sh ext/OneiOS out/ipad-kernel
+      - name: Attach the kit to the release
+        if: github.event.inputs.release_tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.inputs.release_tag }}
+        run: gh release upload "$TAG" out/ipad-kernel/ipados6-kernel-kit-24A446-j820ap.zip out/ipad-kernel/kernel-kit.sha256 --clobber
       - uses: actions/upload-artifact@v4
         if: always()
         with:

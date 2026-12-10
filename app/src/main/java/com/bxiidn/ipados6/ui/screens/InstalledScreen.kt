@@ -161,6 +161,7 @@ fun InstalledScreen(graph: AppGraph, wide: Boolean) {
                 },
                 onConfig = { ram, disk -> work("Menyimpan") { graph.systems.updateConfig(s.id) { it.copy(ramMb = ram, dataDiskGb = disk) }; null } },
                 onDecrypt = { work("Mendekripsi image AEA (log di Engine & Boot Log)") { graph.decryptSystem(s) } },
+                onKernel = { work("Menyiapkan kernel.kc di tablet (log di Engine & Boot Log)") { graph.prepareKernel(s) } },
             )
         }
     }
@@ -222,6 +223,7 @@ private fun SystemCard(
     onUninstall: () -> Unit,
     onConfig: (Int, Int) -> Unit,
     onDecrypt: () -> Unit,
+    onKernel: () -> Unit,
 ) {
     val p = LocalPalette.current
     val usage = remember(s, refreshKey) { graph.systems.usage(s.id) }
@@ -309,6 +311,12 @@ private fun SystemCard(
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (s.encryptedMembers.isNotEmpty() && graph.engine.oneiosTool.exists()) {
                 ActionButton("Dekripsi image AEA", onDecrypt, Glyphs.Check, ButtonKind.Primary, enabled = engineBusy == null)
+            }
+            if (graph.kernelPrep.supports(s) && graph.engine.oneiosTool.exists()) {
+                ActionButton(
+                    if (graph.runtime.hasKernelCollection(graph.systems.dir(s.id))) "Siapkan ulang kernel" else "Siapkan kernel (prelink)",
+                    onKernel, Glyphs.Console, enabled = engineBusy == null,
+                )
             }
             ActionButton("Snapshot", onSnapshot, Glyphs.Snapshot)
             ActionButton("Ekspor data", onExport, Glyphs.Export)

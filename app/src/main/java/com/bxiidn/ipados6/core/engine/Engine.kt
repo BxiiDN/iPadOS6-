@@ -142,6 +142,12 @@ class Engine(private val context: Context, private val crashes: CrashStore) {
         }
     }
 
+    /** One oneios-tool step (decode, prelink...): VERIFIED when it exits 0. */
+    suspend fun tool(kind: String, args: List<String>, timeoutSec: Long): EngineRun = run(kind, oneiosTool, args, timeoutSec) { lines, code ->
+        if (code == 0) Status.VERIFIED to (lines.lastOrNull { it.isNotBlank() } ?: "selesai")
+        else Status.FAILED to (lines.lastOrNull { it.contains("FAIL") || it.contains("error", true) } ?: lines.lastOrNull { it.isNotBlank() } ?: describeExit(code))
+    }
+
     /** oneios-tool starts in the app sandbox and knows its AEA, image and prelink commands. */
     suspend fun toolCheck(): EngineRun = run("tool", oneiosTool, listOf("--help"), 30) { lines, code ->
         val needs = listOf("image", "prelink")

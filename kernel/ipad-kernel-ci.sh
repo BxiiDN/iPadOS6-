@@ -109,4 +109,42 @@ if [ -f "$KC/kernel.kc.prelink.json" ]; then
 fi
 [ -f "$KC/kernel.kc" ] && sha256sum "$KC/kernel.kc" | tee "$OUT/reports/kernel.kc.sha256"
 echo "prelink exit $rc" | tee -a "$OUT/reports/prelink.log"
-exit $rc
+[ "$rc" = 0 ] || exit $rc
+
+echo "== 5. the kernel kit for the tablet's own prelink (no Apple file in it)"
+KIT=$W/kit
+rm -rf "$KIT"; mkdir -p "$KIT/match"
+cp "$SRC/$K/xnu.macho" "$KIT/xnu.macho"
+cp "$PROFILE" "$KIT/profile.toml"
+cp kernel/prelink/reviewed-24A446-v54.json "$KIT/reviewed.json"
+cp kernel/prelink/lead/reviewed-lead-24A446-v54.json "$KIT/lead.json"
+cp kernel/prelink/user/reviewed-user-24A446-v54.json "$KIT/user.json"
+cp kernel/prelink/pairs-24A446.json "$KIT/pairs.json"
+cp kernel/prelink/stubs-24A446.json "$KIT/stubs.json"
+cp -r external/XnuPrelink/fixtures "$KIT/match/"
+mkdir -p "$KIT/licenses"
+cp LICENSE "$KIT/licenses/OneiOS-MIT.txt"; cp external/XnuPrelink/LICENSE "$KIT/licenses/XnuPrelink-BSD-2-Clause-Patent.txt"
+cat > "$KIT/README.txt" <<TXT
+iPadOS6 kernel kit: iPadOS 27.0.1 (24A446), iPad17,3 / j820ap, hosted XNU (OneiOS).
+xnu.macho: Apple's open-source XNU (APSL 2.0) with UniXNU/Droid-VM and OneiOS patches, original corecrypto only.
+The JSON files hold addresses and names of the iPad kernelcache, no Apple code (OneiOS commits files of this kind).
+match/fixtures: XnuPrelink's reviewed fixtures (BSD-2-Clause-Patent).
+The tablet fetches kernelcache.release.ipad17 from Apple itself and runs oneios-tool prelink build with these files.
+TXT
+KCSHA=$(sha256sum "$KC/kernel.kc" | cut -d' ' -f1)
+python3 - "$KIT" "$IPAD_SHA" "$KCSHA" "$(git rev-parse HEAD)" "$(git -C external/XnuPrelink rev-parse HEAD)" <<'PY'
+import hashlib, json, os, sys
+kit, ipad, kc, oneios, xp = sys.argv[1:6]
+files = {}
+for d, _, fs in os.walk(kit):
+    for f in fs:
+        p = os.path.join(d, f); rel = os.path.relpath(p, kit)
+        files[rel] = {"bytes": os.path.getsize(p), "sha256": hashlib.sha256(open(p, "rb").read()).hexdigest()}
+json.dump({"format": 1, "build": "24A446", "version": "27.0.1", "device": "iPad17,3", "board": "j820ap",
+           "kernelcache": {"member": "kernelcache.release.ipad17", "decodedSha256": ipad},
+           "collectionSha256": kc, "oneios": oneios, "xnuprelink": xp, "files": files},
+          open(os.path.join(kit, "kit.json"), "w"), indent=1)
+PY
+(cd "$KIT" && zip -qr -X "$OUT/ipados6-kernel-kit-24A446-j820ap.zip" .)
+sha256sum "$OUT/ipados6-kernel-kit-24A446-j820ap.zip" | tee "$OUT/kernel-kit.sha256"
+echo "kernel.kc made on the runner: $KCSHA (the tablet's prelink from this kit should give the same bytes)"

@@ -75,7 +75,7 @@ fun SettingsScreen(graph: AppGraph) {
         Panel(Modifier.fillMaxWidth()) {
             SectionLabel("Privasi")
             Text(
-                "Tanpa akun, tanpa iklan, tanpa telemetry. Aplikasi hanya menghubungi api.ipsw.me (daftar firmware) dan server Apple (file firmware). " +
+                "Tanpa akun, tanpa iklan, tanpa telemetry. Aplikasi hanya menghubungi api.ipsw.me (daftar firmware), server Apple (file firmware dan kunci AEA yang alamatnya tertulis di arsip), dan rilis GitHub proyek ini (kit kernel). " +
                     "Laporan diagnostik hanya disimpan di tablet dan dibagikan bila Anda mengekspornya.",
                 style = Type.body, color = p.textMuted,
             )

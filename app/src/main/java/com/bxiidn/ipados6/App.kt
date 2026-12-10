@@ -59,6 +59,16 @@ class AppGraph(val context: Context) {
     val runtime = HostedRuntime(context, engine)
     val perf = PerfSampler(context, paths.root)
     val backup = BackupManager(context, paths, systems)
+    val kernelPrep = com.bxiidn.ipados6.core.engine.KernelPrep(engine, File(paths.root, "kernel").apply { mkdirs() })
+
+    /** kernel.kc for an installed system, made on this tablet (KernelPrep). */
+    suspend fun prepareKernel(system: InstalledSystem): String = withContext(Dispatchers.IO) {
+        val (st, msg) = runCatching { kernelPrep.prepare(system, systems.dir(system.id)) { engine.live.add("iPadOS6: $it") } }
+            .getOrElse { Status.FAILED to (it.message ?: it.javaClass.simpleName) }
+        engine.live.add("iPadOS6: kernel ${st.name}: $msg")
+        engine.live.flush()
+        "Kernel: $msg"
+    }
 
     private val hostFlow = MutableStateFlow<HostReport?>(null)
     val host: StateFlow<HostReport?> = hostFlow
