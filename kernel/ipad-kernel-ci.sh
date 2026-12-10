@@ -35,27 +35,39 @@ got=$(sha256sum "$W/v54.macho" | cut -d' ' -f1)
 IPAD_SHA=$(sha256sum "$W/ipad17.macho" | cut -d' ' -f1)
 echo "v54 $got (pinned) / ipad17 $IPAD_SHA ($(stat -c %s "$W/ipad17.macho") bytes)" | tee "$OUT/reports/kernelcaches.txt"
 
-echo "== 2. port the records v54 -> ipad17"
+echo "== 2. records for ipad17"
 P=kernel/prelink
 H=kernel/patches/oneios-hosted
-RECS=(
-  "$P/pairs-24A446.json" "$P/stubs-24A446.json" "$P/reviewed-24A446-v54.json"
-  "$P/lead/reviewed-lead-24A446-v54.json" "$P/user/reviewed-user-24A446-v54.json" "$P/classes-24A446-v54.json"
-  "$H/aes/IOAESAccelerator-24A446-v54.json" "$H/gpu/IOAcceleratorES-24A446-v54.json"
-  "$H/hid/IOHIDDevice-24A446-v54.json" "$H/net/IONetworking-24A446-v54.json"
-)
+mkdir -p "$W/ported/$P/lead" "$W/ported/$P/user" "$W/ported/$H/aes" "$W/ported/$H/gpu" "$W/ported/$H/hid" "$W/ported/$H/net" "$W/ported/$H/display"
+# 2a. Address-keyed records (lists of records): carried over and checked against ipad17's bytes.
 args=()
-for r in "${RECS[@]}"; do
-  [ -f "$r" ] || { echo "missing $r (skipped)"; continue; }
-  mkdir -p "$W/ported/$(dirname "$r")"
+for r in "$P/pairs-24A446.json" "$P/stubs-24A446.json" "$P/reviewed-24A446-v54.json" \
+         "$P/lead/reviewed-lead-24A446-v54.json" "$P/user/reviewed-user-24A446-v54.json"; do
   args+=(--record "$r=$W/ported/$r")
 done
 "$T" prelink port --from "$W/v54.macho" --to "$W/ipad17.macho" "${args[@]}" \
   --map "$W/port-map.json" --report "$OUT/reports/port-report.json" 2>&1 | tee "$OUT/reports/port.log"
-D=$H/display/legacy-display-24A446-v54.json
-mkdir -p "$W/ported/$(dirname "$D")"
-"$T" prelink port --from "$W/v54.macho" --to "$W/ipad17.macho" --record "$D=$W/ported/$D" \
-  --fields display --fields request --fields-loose --report "$OUT/reports/port-display-report.json" 2>&1 | tee -a "$OUT/reports/port.log"
+# 2b. Class layouts read again from ipad17 (the same commands that wrote 24A446's v54 files).
+"$T" prelink classes --xnuprelink external/XnuPrelink --kernelcache "$W/ipad17.macho" --out "$W/ported/$P/classes-24A446-v54.json" \
+  IOAESAccelerator IOCryptoAccelerator IOMobileFramebufferLegacy IOHIDDevice IOSurface IOGPUDevice IOGPU AGXAccelerator \
+  IOAcceleratorES IOGPUDeviceUserClient AGXDeviceUserClient 2>&1 | tee -a "$OUT/reports/port.log"
+"$T" prelink classes --xnuprelink external/XnuPrelink --kernelcache "$W/ipad17.macho" \
+  --out "$W/ported/$H/aes/IOAESAccelerator-24A446-v54.json" IOAESAccelerator 2>&1 | tee -a "$OUT/reports/port.log"
+"$T" prelink classes --xnuprelink external/XnuPrelink --kernelcache "$W/ipad17.macho" \
+  --out "$W/ported/$H/gpu/IOAcceleratorES-24A446-v54.json" IOAcceleratorES 2>&1 | tee -a "$OUT/reports/port.log"
+# 2c. HID and network layouts: carried over (each is one class record); the display from Droid-VM's own iPad fixture.
+for r in "$H/hid/IOHIDDevice-24A446-v54.json" "$H/net/IONetworking-24A446-v54.json"; do
+  "$T" prelink port --from "$W/v54.macho" --to "$W/ipad17.macho" --record "$r=$W/ported/$r" 2>&1 | tee -a "$OUT/reports/port.log" \
+    || echo "port of $r failed (kept for review)" | tee -a "$OUT/reports/port.log"
+done
+bash kernel/fetch.sh UniXNU-droidvm 2>&1 | tail -2 || true
+FIX=$(ls external/UniXNU-droidvm/ipados27/scripts/legacy-display-24A446.json out/kernel-hosted*/unixnu/feeds/*/ipados27/scripts/legacy-display-24A446.json 2>/dev/null | head -1 || true)
+if [ -n "$FIX" ]; then
+  "$T" kernel port-legacy-display --kernelcache "$W/ipad17.macho" --fixture "$FIX" \
+    --classes "$W/ported/$P/classes-24A446-v54.json" --out "$W/ported/$H/display/legacy-display-24A446-v54.json" 2>&1 | tee -a "$OUT/reports/port.log"
+else
+  echo "Droid-VM's iPad display fixture not found: display record not made" | tee -a "$OUT/reports/port.log"
+fi
 # The ported records take the v54 files' places; the kernel profile pins the iPad kernelcache.
 (cd "$W/ported" && find . -name '*.json' -print) | while read -r f; do
   cp "$W/ported/$f" "$f"
