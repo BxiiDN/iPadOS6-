@@ -6,6 +6,11 @@ on:
     tags: ["v*"]
   pull_request:
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Publish a GitHub Release with this tag (for example v0.1.0-alpha). Empty: build only."
+        required: false
+        default: ""
 
 permissions:
   contents: write
@@ -32,8 +37,11 @@ jobs:
 
       - name: Version from tag or run
         run: |
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
-            echo "IPADOS6_VERSION_NAME=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+          TAG="${{ github.event.inputs.release_tag }}"
+          if [[ -z "$TAG" && "$GITHUB_REF" == refs/tags/v* ]]; then TAG="$GITHUB_REF_NAME"; fi
+          echo "RELEASE_TAG=$TAG" >> "$GITHUB_ENV"
+          if [[ -n "$TAG" ]]; then
+            echo "IPADOS6_VERSION_NAME=${TAG#v}" >> "$GITHUB_ENV"
           else
             echo "IPADOS6_VERSION_NAME=0.1.0-alpha+${GITHUB_RUN_NUMBER}" >> "$GITHUB_ENV"
           fi
@@ -79,12 +87,15 @@ jobs:
           if-no-files-found: ignore
 
       - name: Publish GitHub Release
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: env.RELEASE_TAG != ''
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          NOTES="docs/release-notes/${GITHUB_REF_NAME}.md"
+          NOTES="docs/release-notes/${RELEASE_TAG}.md"
           [ -f "$NOTES" ] || NOTES=CHANGELOG.md
-          gh release create "$GITHUB_REF_NAME" out/*.apk out/SHA256SUMS.txt \
-            --title "iPadOS6 ${GITHUB_REF_NAME}" --notes-file "$NOTES" --prerelease \
-            || gh release upload "$GITHUB_REF_NAME" out/*.apk out/SHA256SUMS.txt --clobber
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" out/*.apk out/SHA256SUMS.txt --clobber
+          else
+            gh release create "$RELEASE_TAG" out/*.apk out/SHA256SUMS.txt --target "$GITHUB_SHA" \
+              --title "iPadOS6 ${RELEASE_TAG}" --notes-file "$NOTES" --prerelease
+          fi
