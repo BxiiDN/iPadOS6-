@@ -42,12 +42,12 @@ sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 >/dev/null 2>&1 ||
 # boot MODE: one boot with non-pac-emu=MODE (auto: this runner's own PAC; 1: the Pad 6's path, PAC rewritten to
 # ARMv8.0), from a fresh Data store, logged to OUT/boot-MODE.log; the stages found go to OUT/stages-MODE.txt.
 boot() {
-  local mode=$1 limit=$2
-  echo "== boot non-pac-emu=$mode ($limit s at most)"
+  local mode=$1 limit=$2; shift 2
+  echo "== boot non-pac-emu=$mode $* ($limit s at most)"
   rm -rf "$W/data" "$W/session"; mkdir -p "$W/data" "$W/session"
   local LOG=$OUT/boot-$mode.log
   "$X" --mode bench --image "$SET" --data "$W/data" --session "$W/session" --cpus 4 --ram 4G \
-    --display none --no-input --set host-device=none --set non-pac-emu=$mode --set ram-giveback=1 > "$LOG" 2>&1 &
+    --display none --no-input --set host-device=none --set non-pac-emu=$mode --set ram-giveback=1 "$@" > "$LOG" 2>&1 &
   local PID=$! t=0 reached=""
   while kill -0 $PID 2>/dev/null && [ $t -lt "$limit" ]; do
     sleep 15; t=$((t + 15))
@@ -85,5 +85,8 @@ PY
   grep -E "guest|xnuhost E|tasks: pid" "$LOG" | grep -vE "oneios-(wired|mem|pressure)" | tail -150 | cut -c1-300
 }
 boot auto $((BOOT_SECONDS / 2))
-boot 1 $((BOOT_SECONDS / 2))
+# The Pad 6's path: PAC instructions rewritten to ARMv8.0 (non-pac-emu=1) and iOS user space without pointer
+# authentication (OneiOS hosted 0027: automatic on the Pad 6, whose user addresses are 39 bits and which has no PAC
+# keys; asked for here with oneios-user-pac=0, as this runner's CPU would otherwise sign pointers in hardware).
+boot 1 $((BOOT_SECONDS / 2)) --set "boot-args-add=oneios-user-pac=0 sheng-exc-name=newfs_apfs,launchd,SpringBoard,backboardd"
 rm -rf "${W:?}"/* 2>/dev/null || true
