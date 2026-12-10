@@ -33,7 +33,7 @@ Akselerasi GPU: **tidak ada versi yang punya akselerasi GPU di build ini.**
 | Build kernel hosted OneiOS (xnu-12377.121.6, profil OS 24A446) di GitHub Actions, clang 23, corecrypto asli saja | VERIFIED (build) | `kernel.yml`: build id `xnu-12377.121.6-ios-27.0.1-24A446-5414182e07b4`, arm64e, 25.145.096 byte, SHA-256 `f40081772db11c4f…`, 454 s; "no symbol of the source corecrypto archive in the kernel" |
 | Profil image iPadOS 27.0.1 iPad17,3 / j820ap dari IPSW Apple (HTTP Range) | VERIFIED (data) | `profiles/ipados-27.0.1-24A446-iPad17,3.draft.toml`: chip 0x8142, board 12, kernelcache.release.ipad17, DeviceTree.j820ap |
 | Input board iPad (class, AES, GPU, HID, net, display) untuk kernelcache.release.ipad17 | VERIFIED (build) | `ipad-kernel.yml`: port 194.896/194.906 fungsi; 11 class, HID, net dibaca ulang; display 379 slot dari fixture iPad Droid-VM |
-| Prelink `kernel.kc` dengan kernelcache iPad (audit known-good pairs) | lihat rilis | CI: audit dari 27 kegagalan turun ke 1, lalu 0 setelah overlay iPad; hasil akhir di catatan rilis |
+| Prelink `kernel.kc` dengan kernelcache iPad (audit known-good pairs) | VERIFIED (CI) | audit: 2708 berpasangan, 82 fungsi di stub, 8 data tanpa pasangan, **0 kegagalan**; slide collection 0x1f000000000 sesuai; kernel.kc SHA-256 `5e65a35d166b1c1027aad4d567adc41f73da40272d7b42b3ac0d2f450fadf45a` |
 | Prelink di tablet dari kit | UNTESTED | tombol "Siapkan kernel"; hasil dibandingkan dengan SHA-256 CI |
 | Dekripsi AEA image OS dan SystemOS | UNTESTED | oneios-tool dibundel; tombol "Dekripsi image AEA" di tablet |
 | Boot iPadOS di Xiaomi Pad 6 | UNTESTED | belum ada kernel.kc iPad |
