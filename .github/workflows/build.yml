@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
     tags: ["v*"]
-    paths-ignore: ["kernel/**", "profiles/**", ".github/workflows/kernel.yml", ".github/workflows/ipad-kernel.yml", ".github/workflows/ipad-profile.yml", ".github/workflows/release-tag.yml", ".github/workflows/idroid.yml", "docs/**", "*.md"]
+    paths-ignore: ["kernel/**", ".github/workflows/kernel.yml", ".github/workflows/ipad-kernel.yml", ".github/workflows/ipad-profile.yml", ".github/workflows/release-tag.yml", ".github/workflows/idroid.yml", ".github/workflows/ipad-image.yml", ".github/workflows/release-notes.yml", "docs/**", "*.md"]
   pull_request:
   workflow_dispatch:
     inputs:
@@ -55,6 +55,9 @@ jobs:
             ext/OneiOS/runtime -> target
             ext/OneiOS/runtime/xnuhost/testkernel -> target
             ext/OneiOS/tools/oneios-tool -> target
+
+      - name: iPadOS6 changes to OneiOS (iPad prelink roots, iPad17,3 device profile, Xiaomi Pad 6 host row)
+        run: python3 engine/oneios-ipad/apply.py ext/OneiOS
 
       - name: Build the engine
         run: bash engine/build.sh ext/OneiOS out/engine

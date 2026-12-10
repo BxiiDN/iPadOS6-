@@ -1,0 +1,88 @@
+name: iPad image and boot (j820ap)
+
+# iPadOS 27.0.1 iPad17,3 image set made on a runner with the tablet's steps (fetch from Apple, AEA decryption, kernel.kc
+# from the release kit, root tweaks, Data seed), and a hosted boot of it on an arm64 runner with non-pac-emu forced on.
+# Apple's files never leave the runners: only pins, manifests and logs are uploaded. See kernel/ipad-image-ci.sh.
+on:
+  workflow_dispatch:
+    inputs:
+      boot:
+        description: "Also boot it on an arm64 runner"
+        required: false
+        default: "true"
+      boot_seconds:
+        description: "Boot time limit (s)"
+        required: false
+        default: "1500"
+
+permissions:
+  contents: read
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: Room
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost || true
+          df -h / /mnt
+      - name: Pins
+        run: grep -v '^#' engine/pins.env >> "$GITHUB_ENV"
+      - name: OneiOS (pinned)
+        run: |
+          git init -q ext/OneiOS
+          git -C ext/OneiOS remote add origin "$ONEIOS_REPO"
+          git -C ext/OneiOS fetch -q --depth 1 origin "$ONEIOS_SHA"
+          git -C ext/OneiOS checkout -q FETCH_HEAD
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ext/OneiOS/tools/oneios-tool -> target
+      - name: Image set
+        run: |
+          W=/mnt/ipad-image; sudo mkdir -p $W && sudo chown "$(id -u):$(id -g)" $W
+          bash kernel/ipad-image-ci.sh ext/OneiOS out/ipad-image $W
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ipad-image
+          path: out/ipad-image
+          if-no-files-found: ignore
+
+  boot:
+    if: github.event.inputs.boot != 'false'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+      - name: Room
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost || true
+          df -h / /mnt || df -h /
+          nproc; free -m; grep -m1 -o 'paca\|pacg' /proc/cpuinfo | head -1 || true
+      - name: Pins
+        run: grep -v '^#' engine/pins.env >> "$GITHUB_ENV"
+      - name: OneiOS (pinned)
+        run: |
+          git init -q ext/OneiOS
+          git -C ext/OneiOS remote add origin "$ONEIOS_REPO"
+          git -C ext/OneiOS fetch -q --depth 1 origin "$ONEIOS_SHA"
+          git -C ext/OneiOS checkout -q FETCH_HEAD
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            ext/OneiOS/tools/oneios-tool -> target
+            ext/OneiOS/runtime -> target
+      - name: Boot
+        env:
+          BOOT_SECONDS: ${{ github.event.inputs.boot_seconds }}
+        run: bash kernel/ipad-boot-ci.sh ext/OneiOS out/ipad-boot
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ipad-boot
+          path: out/ipad-boot
+          if-no-files-found: ignore

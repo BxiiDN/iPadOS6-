@@ -19,7 +19,7 @@ mkdir -p "$W" "$OUT/records" "$OUT/reports"
 cd "$SRC"
 sh scripts/setup/get-references.sh NativeHidInput NativeMobileDisplay NativeAdreno NativeMetal AdrenoPM4 ArmSmmu4K XnuPrelink \
   IOHIDFamily ownervisor applebox droidvm-meta-repo OneiOS-A56 Jesvi-iOS
-python3 "$HERE/ipad_overlay.py" "$SRC"
+python3 "$HERE/../engine/oneios-ipad/apply.py" "$SRC"
 cargo build --release --manifest-path tools/oneios-tool/Cargo.toml --target-dir tools/oneios-tool/target
 T=$SRC/tools/oneios-tool/target/release/oneios-tool
 export ONEIOS_TOOL=$T

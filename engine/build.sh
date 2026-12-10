@@ -33,6 +33,10 @@ mkdir -p "$OUT/assets/engine/testimage"
 (cd "$R" && CARGO_TARGET_DIR=target/host cargo run --release --locked -p xnuloader --bin mkkernel -- \
    "$OUT/work/testkernel.elf" "$OUT/assets/engine/testimage/kernel.kc" "$OUT/assets/engine/testimage/os.img")
 
+# The image profiles the tablet builds image sets from (names, sizes and hashes of Apple's members; no Apple file).
+mkdir -p "$OUT/assets/engine/profiles"
+cp "$(dirname "$0")/../profiles/ipados-27.0.1-iPad17,3.toml" "$OUT/assets/engine/profiles/"
+
 LIB=$OUT/jniLibs/arm64-v8a
 mkdir -p "$LIB"
 "$TOOLS/llvm-strip" -o "$LIB/libxnuhost.so" "$BIN/xnuhost"

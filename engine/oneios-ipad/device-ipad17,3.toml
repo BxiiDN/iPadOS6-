@@ -1,0 +1,87 @@
+# The guest iPadOS6 presents: iPad17,3 (j820ap) on iPadOS 27.0.1, shown on a Xiaomi Pad 6. iPadOS6's addition to OneiOS's
+# userland/config (copied there by engine/oneios-ipad/apply.py before oneios-tool is built; MIT, as OneiOS).
+# Read by the root tweaks (`oneios-tool image tweaks`) when the image's device is iPad17,3, in place of device-iphone18,2.toml.
+#
+# Marks as in device-iphone18,2.toml: [F] taken from a source named beside it, [I] inferred, [U] unknown.
+# The booter takes the root's model, target-type, board name and the whole /product from the image set's identity.adt
+# (the IPSW's own DeviceTree.j820ap, decoded; OneiOS docs/booter.md), so the [adt] tables here are the boot contract's
+# record of the same values, not a second source.
+
+[device]
+product = "iPad17,3"          # [F] UniXNU profiles/os/ipados-27.0.1-24A446/profile.toml [ipsw] product
+board = "j820ap"              # [F] the same, device_class
+target_type = "J820"          # [F] the same, [adt.root] target-type
+chip_id = 0x8142              # [F] the same, chip_id 33090
+board_id = 0x0C               # [F] the same, board_id 12
+device_class = "iPad"
+os = "iPadOS"
+version = "27.0.1"
+
+[display]
+# The Xiaomi Pad 6's panel at its native mode, portrait (1800x2880, measured by iPadOS6's diagnostics on the tablet,
+# 2026-12-10). At @2x that is 900x1440 points. [I] the iPad's own artwork grid (2064x2752) is not the same aspect: the
+# guest lays out for the points it is given.
+width = 1800
+height = 2880
+scale = 2
+points = [900, 1440]
+ppi = 309
+orientation = "portrait"
+refresh_hz = 120
+
+[adt.root]
+model = "iPad17,3"
+"target-type" = "J820"
+compatible = ["J820AP", "iPad17,3", "AppleARM"]
+
+[adt.chosen]
+# [F] UniXNU profiles/os/ipados-27.0.1-24A446/profile.toml [adt.chosen]: the same tuple as the iPhone's.
+osenvironment = "main"
+"crypto-hash-method" = "sha2-384"
+"security-domain" = 1
+"certificate-production-status" = 0
+"effective-production-status-ap" = 0
+"certificate-security-mode" = 1
+"effective-security-mode-sep" = 1
+"amfi-only-platform-code" = 1
+"display-scale" = 2
+
+[adt.product]
+# [F] Droid-VM UniXNU-droidvm ipados27/scripts/make-droidvm-adt.py --ipad-identity: idiom "pad", @2x; the rest of /product
+# comes from identity.adt (DeviceTree.j820ap), as there with --identity-tree.
+"artwork-device-idiom" = "pad"
+"artwork-scale-factor" = 2
+"artwork-display-gamut" = "sRGB"
+
+[adt.buttons]
+# [F] make-droidvm-adt.py --ipad-identity: hold, voldown, volup; home-button-type 2 (no home button, swipe up).
+"button-names" = ["volup", "voldown", "hold"]
+"home-button-type" = 2
+
+[adt.required]
+"arm-io/wlan" = "a node named wlan (device_type wlan): launchd loads wifid only where it exists and MobileGestalt answers wifi from it (make-droidvm-adt.py)"
+"bluetooth" = "transport-encoding 10 (the virtual transport) and local-mac-address (make-droidvm-adt.py)"
+"defaults/vmm-present" = "1, as UniXNU: MobileGestalt IsVirtualDevice"
+"chosen/unique-chip-id" = "a stable 64-bit number per install"
+"chosen/mac-address-wifi0" = "6 bytes"
+"chosen/mac-address-bluetooth0" = "6 bytes"
+"chosen/mac-address-ethernet0" = "6 bytes"
+"chosen/manifest-properties" = "present (may be empty): cryptexd panics in libimage4 without it"
+"chosen/manifest-object-properties" = "present (may be empty)"
+"chosen/board-id" = "0x0C (device.board_id)"
+"chosen/chip-id" = "0x8142 (device.chip_id)"
+
+[adt.absent]
+baseband = "iPad17,3 is the Wi-Fi model; the Pad 6 presents no modem to the guest"
+"filesystems/fstab" = "as device-iphone18,2.toml: each image is its own container and the kernel mounts everything before launchd"
+
+[mobilegestalt.expect]
+ProductType = "iPad17,3"
+DeviceClass = "iPad"
+DeviceClassNumber = "3"
+"main-screen-width" = "1800"
+"main-screen-height" = "2880"
+"main-screen-scale" = "2"
+
+[builds]
+"24A446" = "27.0.1"

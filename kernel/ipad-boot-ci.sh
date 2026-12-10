@@ -1,0 +1,69 @@
+#!/bin/bash
+# A boot of iPadOS 27.0.1 (24A446, iPad17,3) under the hosted XNU engine on an arm64 GitHub runner, before the tablet:
+# the image set made by kernel/ipad-image-ci.sh (the tablet's own steps), then OneiOS's xnuhost (with iPadOS6's changes)
+# in bench mode, no display, non-pac-emu=1: the 1:1 ARMv8.0 rewrite of PAC instructions that the Xiaomi Pad 6 (no PAC)
+# needs is forced on here too, so the same path runs. The log is scanned for the boot's stages; nothing of Apple's is kept.
+# usage: kernel/ipad-boot-ci.sh ONEIOS OUT        env: BOOT_SECONDS (default 1500)
+set -uo pipefail
+SRC=$(cd "$1" && pwd)
+OUT=$(mkdir -p "$2" && cd "$2" && pwd)
+REPO=$(cd "$(dirname "$0")/.." && pwd)
+BOOT_SECONDS=${BOOT_SECONDS:-1500}
+# the folder with the most room
+W=$(df --output=avail,target -B1 / /mnt "${RUNNER_TEMP:-/tmp}" 2>/dev/null | tail -n +2 | sort -rn | head -1 | awk '{print $2}')/ipad-boot
+sudo mkdir -p "$W" && sudo chown "$(id -u):$(id -g)" "$W"
+df -h / /mnt "$W" 2>/dev/null | tee "$OUT/disk.txt"
+
+KEEP_SET=1 bash "$REPO/kernel/ipad-image-ci.sh" "$SRC" "$OUT/image" "$W" || exit 1
+SET=$W/set
+
+echo "== xnuhost (aarch64-linux)"
+(cd "$SRC/runtime" && cargo build --release -p xnuhost --bin xnuhost) || exit 1
+X=$SRC/runtime/target/release/xnuhost
+"$X" --selftest 2>&1 | tail -5 | tee "$OUT/selftest.txt"
+sudo sysctl -w vm.max_map_count=1048576 >/dev/null || true
+sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 >/dev/null 2>&1 || true
+
+echo "== boot ($BOOT_SECONDS s at most)"
+mkdir -p "$W/data" "$W/session"
+LOG=$OUT/boot.log
+"$X" --mode bench --image "$SET" --data "$W/data" --session "$W/session" --cpus 4 --ram 4G \
+  --display none --no-input --set host-device=none --set non-pac-emu=1 --set ram-giveback=1 > "$LOG" 2>&1 &
+PID=$!
+t=0
+reached=""
+while kill -0 $PID 2>/dev/null && [ $t -lt "$BOOT_SECONDS" ]; do
+  sleep 15; t=$((t + 15))
+  if grep -qiE "first frame|SpringBoard.*(ready|finished|first)" "$LOG"; then reached="springboard"; sleep 60; break; fi
+  if grep -qE "panic\(|xnuhost E .*(panic|halted)" "$LOG"; then reached="panic"; sleep 5; break; fi
+done
+if kill -0 $PID 2>/dev/null; then
+  kill -TERM "$(cat "$W/session/xnuhost.pid" 2>/dev/null || echo $PID)" 2>/dev/null; sleep 10; kill -KILL $PID 2>/dev/null
+fi
+wait $PID 2>/dev/null
+echo "stopped after ${t}s (${reached:-time})" | tee "$OUT/result.txt"
+
+python3 - "$LOG" "$OUT/stages.txt" <<'PY'
+import re, sys
+log = open(sys.argv[1], errors="replace").read().splitlines()
+stages = [
+    ("kernel", r"guest .*(Darwin Kernel Version|xnu-12377)"),
+    ("non-pac-emu", r"non-pac-emu: on"),
+    ("root filesystem", r"(root (device|volume)|mounted root|OneiOS root|rootvp)"),
+    ("Data volume", r"OneiOS Data"),
+    ("launchd", r"launchd"),
+    ("backboardd", r"backboardd"),
+    ("SpringBoard", r"SpringBoard"),
+    ("Setup Assistant", r"(Setup|Purple)Buddy"),
+    ("first frame", r"first frame"),
+    ("panic", r"panic"),
+]
+out = []
+for name, rx in stages:
+    hit = next(((i, l) for i, l in enumerate(log) if re.search(rx, l)), None)
+    out.append(f"{name:16} {'line %d: %s' % (hit[0] + 1, hit[1][:200]) if hit else '-'}")
+open(sys.argv[2], "w").write("\n".join(out) + "\n")
+print("\n".join(out))
+PY
+tail -60 "$LOG"
+rm -rf "$W"

@@ -1,6 +1,9 @@
 schema = 1
-# DRAFT made by iPadOS6 kernel/ipad_profile.py from Apple's IPSW (HTTP Range). The AEA images' sha256
-# and plain_sha256 are TO PIN (they need the whole member and its key). Not booted.
+# iPadOS6 build profile (OneiOS image format 1, docs/image-format.md "Profile"): iPadOS 27.0.1 (24A446) for iPad17,3
+# (j820ap). Members, sizes, CRC-32 and BuildManifest digests read from Apple's IPSW by kernel/ipad_profile.py (HTTP Range,
+# no download). The AEA images' sha256 and plain_sha256 are pinned once a whole fetch and decryption gave them
+# (.github/workflows/ipad-image.yml); until then the archive's own authentication at decryption is the check.
+# Nothing of Apple's is in this file: names, sizes and hashes only.
 
 [os]
 name = "ipados-27.0.1-24A446-iPad17,3"
@@ -12,6 +15,8 @@ chip_id = 0x8142
 board_id = 0x0C
 arch = "arm64e"
 identity = "pad"
+family = "iPadOS"
+platform = "t8142"
 
 [ipsw]
 url = "https://updates.cdn-apple.com/2026FallFCS/6074e110-d48d-40c2-b0e8-b611520941a3/iPad17,1,iPad17,2,iPad17,3,iPad17,4_27.0.1_24A446_Restore.ipsw"
@@ -29,8 +34,6 @@ size = 8254390272
 crc32 = "9c6d76c3"
 aea = true
 buildmanifest_digest = "c7fe55f97d327c22f0912a044d76eae97f70feb56c9b9d6643f311b6a22e0efd95c24ecbc5905fd3fca0fe91e41fc460"
-sha256 = "TO PIN"
-plain_sha256 = "TO PIN"
 
 [[member]]
 role = "systemos"
@@ -40,8 +43,6 @@ size = 2348810240
 crc32 = "3929293c"
 aea = true
 buildmanifest_digest = "822e416b30098d7f4db9bac7bf855f1ceb396d20a40e683e6ab2fb786c7cc1d0e05cd509d4969f9c73ad775fc08e3571"
-sha256 = "TO PIN"
-plain_sha256 = "TO PIN"
 
 [[member]]
 role = "app"
@@ -121,3 +122,33 @@ path = "BuildManifest.plist"
 size = 3017377
 crc32 = "c5d7e247"
 sha256 = "7655fd412eb2249724227503ee016122cf0292df7b6fc49c8caf9ba44e6ab2ac"
+
+# --- the image set ------------------------------------------------------------------------------------------------
+
+[image]
+format = 1
+id = "ipados-27.0.1-24A446-iPad17-3"
+stage = "/data/local/tmp/oneios/image"
+archive = "iPadOS6_iPadOS27.0.1_24A446_iPad17-3.tar.zst"
+chunk = 1048576
+seed = "data.seed"
+kernel = "kernel.kc"
+
+[image.files]
+os = "os.img"
+systemos = "systemos.img"
+app = "app.img"
+trust-static = "trust/static.trustcache"
+trust-system = "trust/system.trustcache"
+trust-app = "trust/app.trustcache"
+roothash-os = "trust/os.root_hash"
+roothash-system = "trust/system.root_hash"
+roothash-app = "trust/app.root_hash"
+
+[data]
+# The same Data volume as OneiOS's iOS profiles: the hosted kernel finds Data by the disk xnuhost marks "data".
+volume_uuid = "1B7DB2B7-5ECA-4FDA-98AF-55DF8632E355"
+volume_name = "Data"
+store_gib = 16
+source = "private/var"
+epoch = 1790621655
