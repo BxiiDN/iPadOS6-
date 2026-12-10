@@ -1,0 +1,42 @@
+name: Release tag
+
+# Creates a release tag with the workflow's own GITHUB_TOKEN (contents: write only), then publishes the release from
+# the Build APK workflow. Prints GitHub's answer in full, so a refusal says why.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag to create, e.g. v0.2.0-native"
+        required: true
+      sha:
+        description: "Commit (default: the dispatched ref's head)"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+jobs:
+  tag:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Create the tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.inputs.tag }}
+          SHA_IN: ${{ github.event.inputs.sha }}
+        run: |
+          [[ "$TAG" =~ ^v[0-9A-Za-z.+-]+$ ]] || { echo "bad tag"; exit 1; }
+          SHA=${SHA_IN:-$GITHUB_SHA}
+          echo "tag $TAG -> $SHA"
+          if git ls-remote --exit-code origin "refs/tags/$TAG" >/dev/null; then echo "tag exists"; exit 0; fi
+          echo "== REST: create ref"
+          if gh api -X POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$TAG" -f sha="$SHA"; then exit 0; fi
+          echo "== git push with GITHUB_TOKEN (its refusal names the cause)"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "$TAG" "$SHA" -m "iPadOS6 $TAG"
+          git push origin "refs/tags/$TAG"
